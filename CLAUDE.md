@@ -19,8 +19,7 @@ A 3D rugby league browser game for Joey and his friends, converted from the owne
 
 ## Now (30 December 2026)
 - Base game and all ten extra features are in: two players, competitions, replays and celebrations, experience and badges, the Bunker, spoken commentary, drills, set plays, challenges.
-- New: ComPete's grass, stands, crowd and television picture; Joey does seven ball tricks on the home screen; `logos/` and `photos/` folders for the owner's own pictures (names in `IMAGES.md`).
-- Claude does not download player photos or club logos; the owner adds his own.
+- New: ComPete's grass, stands, crowd and television picture; Joey does seven ball tricks on the home screen; `logos/` and `photos/` folders for logos and players pictures (names in `IMAGES.md`).
 - On phones the "low" quality setting is used: new grass and stands, but no television effect.
 
 ## To do
