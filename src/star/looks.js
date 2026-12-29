@@ -1,16 +1,16 @@
 // What makes a player look like himself: his face shape, hair and beard, on top of the average body in body.js.
-// Shapes come from assets/faces.bin and hair.bin (tools/art/faces.py and hair.py). Who looks like what is in data/faces.
+// Shapes come from assets/faces.json and hair.json (tools/art/faces.py and hair.py). Who looks like what is in data/faces.
+import { data } from './data.js';
 import * as T from '../../vendor/three.js';
 import { dull, makeHair } from './hair.js';
 
 const { max, min, abs, hypot, PI } = Math, clamp = (v, a, b) => min(b, max(a, v)), ss = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const asset = (f) => new URL('../../assets/' + f, import.meta.url), TYPES = { int16: Int16Array, uint16: Uint16Array, uint8: Uint8Array, int8: Int8Array };
 async function open(f) {
-  const r = await fetch(asset(f)); if (!r.ok) throw new Error(`${f}: ${r.status}`);
-  const buf = await r.arrayBuffer(), n = new DataView(buf).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)));
+  const buf = await data(f), n = new DataView(buf).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)));
   const walk = (o) => { for (const k in o) { const v = o[k]; if (Array.isArray(v) && TYPES[v[0]]) o[k] = new TYPES[v[0]](buf, 4 + n + v[1], v[2]); else if (v && typeof v === 'object') walk(v); } return o; }; return walk(h);
 }
-const [FACES, HAIR] = await Promise.all([open('faces.bin'), open('hair.bin')]);
+const [FACES, HAIR] = await Promise.all([open('faces'), open('hair')]);
 export const SLIDERS = FACES.names;
 
 // Moves the points p of head level L by a list of slider values.

@@ -1,8 +1,9 @@
 // Puts a player together: a human body (MakeHuman, CC0) with a made-up face, kit, boots and hair.
-// The shapes come from assets/players.bin, made by the scripts in tools/art.
+// The shapes come from assets/players.json, made by the scripts in tools/art.
 //
 // makePlayerMesh returns { group, root, bones, mesh, mood, heat (see moods.js), scale, dims, setKit(kit), closeUp(on), dispose() }.
 // anim.js turns the bones; at zero turn a player stands straight with arms hanging.
+import { data } from './data.js';
 import * as T from '../../vendor/three.js';
 import { loadLogo, logoNow } from './logos.js';
 import { paintAtlas, loadPaint } from './atlas.js';
@@ -15,8 +16,7 @@ const asset = (f) => new URL('../../assets/' + f, import.meta.url);
 const TYPES = { int16: Int16Array, uint16: Uint16Array, uint8: Uint8Array, int8: Int8Array };
 
 async function load() {
-  const r = await fetch(asset('players.bin')); if (!r.ok) throw new Error('players.bin: ' + r.status);
-  const buf = await r.arrayBuffer(), n = new DataView(buf).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), at = 4 + n;
+  const buf = await data('players'), n = new DataView(buf).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), at = 4 + n;
   const open = (o) => { for (const k in o) if (Array.isArray(o[k]) && TYPES[o[k][0]]) o[k] = new TYPES[o[k][0]](buf, at + o[k][1], o[k][2]); return o; };
   h.levels.forEach(open); open(h.scalp); open(h.own); return h;
 }

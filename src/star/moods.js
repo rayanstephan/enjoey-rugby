@@ -1,9 +1,9 @@
 // What a face does while its owner plays: breathes through the mouth, harder after a run, blinks, strains in a tackle or a
-// shot and shouts after a goal. The shapes come from assets/moods.bin (tools/art/moods.py); body.js mixes them in by `mood`.
+// shot and shouts after a goal. The shapes come from assets/moods.json (tools/art/moods.py); body.js mixes them in by `mood`.
 import * as T from '../../vendor/three.js';
 
-const r = await fetch(new URL('../../assets/moods.bin', import.meta.url)); if (!r.ok) throw new Error('moods.bin: ' + r.status);
-const buf = await r.arrayBuffer(), size = new DataView(buf).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, size)));
+import { data } from './data.js';
+const buf = await data('moods'), size = new DataView(buf).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, size)));
 const open = (Type, [, at, n]) => new Type(buf, 4 + size + at, n);
 export const MOODS = H.names; // breath, blink, strain, joy
 

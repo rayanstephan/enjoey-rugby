@@ -1,4 +1,4 @@
-// Real movement. assets/motion.bin holds recordings of real people running, turning, stopping and kicking
+// Real movement. assets/motion.json holds recordings of real people running, turning, stopping and kicking
 // (CMU motion capture library, fitted to our players by tools/art/motion.py). Many times a second each player
 // looks for the recorded moment that best fits where they are heading and where their feet are now, and flows
 // into it. The change is spread over a few frames with its speed kept, and a boot that is down stays put.
@@ -27,9 +27,9 @@ const between = (o, ax, ay, az, bx, by, bz) => { // the shortest turn from one d
 const J = 19, B = { hips: 0, spine: 1, chest: 2, neck: 3, head: 4, legL: 13, shinL: 14, footL: 15, legR: 16, shinR: 17, footR: 18 };
 const SWAP = [0, 1, 2, 3, 4, 9, 10, 11, 12, 5, 6, 7, 8, 16, 17, 18, 13, 14, 15];
 const A = { thigh: 0.4335, shin: 0.457, ankle: 0.0886, half: 0.1117, drop: 0.04 }, LEG = A.thigh + A.shin; // the body they were fitted to
+import { data } from './data.js';
 async function load(name) {
-  const r = await fetch(new URL(`../../assets/${name}.bin`, import.meta.url)); if (!r.ok) throw new Error(name + '.bin: ' + r.status);
-  const buf = await r.arrayBuffer(), n = new DataView(buf).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), F = h.frames, at = 4 + n;
+  const buf = await data(name), n = new DataView(buf).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), F = h.frames, at = 4 + n;
   return { ...h, Q: new Int16Array(buf, at, F * J * 3), R: new Int16Array(buf, at + F * J * 6, F * 6), C: new Uint8Array(buf, at + F * J * 6 + F * 12, F) };
 }
 const D = await load('motion'), MOVES = await load('moves'), FPS = D.fps, N = D.frames; // N: moments the search may use
