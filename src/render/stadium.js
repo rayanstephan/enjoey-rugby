@@ -102,7 +102,8 @@ export function makeStadium(P, home, away, quality, { rain = false } = {}) {
       const show = u.time.value / 11, r = Math.floor(show); showRow(boards, r % ROWS, Math.max(0, (show - r - 0.95) / 0.05));
       for (const e of [-1, 1]) posts[e].rotation.z = hit && hit.side === e ? 0.02 * Math.exp(-hit.age * 3.2) * Math.sin(hit.age * 34) : 0;
     },
-    dispose() { group.traverse((o) => { o.geometry?.dispose(); if (o.material) { o.material.map?.dispose(); o.material.dispose(); } }); marks.value.dispose(); group.removeFromParent(); },
+    // Some meshes have a list of materials.
+    dispose() { group.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material ?? []].flat()) { m.map?.dispose?.(); m.dispose(); } }); marks.value.dispose(); group.removeFromParent(); },
   };
 }
 

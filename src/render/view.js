@@ -16,7 +16,7 @@ const REC = 360, ACT_KEYS = ['type', 't', 'dur', 'kind', 'side', 'hit', 'power',
 const copyAct = (a, d) => { for (const k of ACT_KEYS) d[k] = a[k]; return d; };
 
 export class MatchView {
-  constructor(renderer, { match, lineups, kits, teams, quality }) {
+  constructor(renderer, { match, lineups, kits, teams, quality, real = null }) {
     this.r = renderer; this.m = match; this.quality = quality; this.kits = kits;
     this.film = quality === 'low' ? null : new Film(renderer); // the television picture (film.js); never on a low-quality device
     if (this.film && match.rules === 'arcade') this.film.mat.uniforms.vivid.value = 1; // arcade colours are brighter, as on television
@@ -32,9 +32,9 @@ export class MatchView {
     this.stadium = makeStadium(P, teams[0], teams[1], quality, { rain }); s.add(this.stadium.group);
 
     this.players = match.players.map((p, i) => {
-      const info = lineups[p.team][i % match.format], mesh = makePlayerMesh(info, kits[p.team], { detail: info.star ? 1024 : 512, lite: quality === 'low' && !info.star });
+      const info = lineups[p.team][i % match.format], mesh = (real?.make ?? makePlayerMesh)(info, kits[p.team], { detail: info.star ? 1024 : 512, lite: quality === 'low' && !info.star });
       s.add(mesh.group);
-      return { mesh, anim: new Animator(mesh, (i * 0.37) % 1), prev: { x: p.x, z: p.z, face: p.face }, info, turbo: p.turbo ?? 1, burn: 0, fast: 0 };
+      return { mesh, anim: new (real?.Player ?? Animator)(mesh, (i * 0.37) % 1), prev: { x: p.x, z: p.z, face: p.face }, info, turbo: p.turbo ?? 1, burn: 0, fast: 0 };
     });
     this.lamps = quality === 'low' ? null : new LampShadows(s, this.players.length); // the faint shadows of the other floodlights (not on slow devices)
     this.ball = makeBall(); this.tee = makeTee(); s.add(this.ball, this.tee); this.prevBall = { x: match.ball.x, y: match.ball.y, z: match.ball.z };

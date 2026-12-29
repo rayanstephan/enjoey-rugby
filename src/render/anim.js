@@ -155,7 +155,7 @@ export class Animator {
       W.spine[0] = 0.25 * k; W.chest[0] = 0.1 * k; W.head[0] = -0.3 * k; W.neck[0] = -0.1 * k;
       this.set('legL', -0.5 * k, 0, 0.06); this.set('legR', -0.12 * k, 0, -0.06); W.shinL[0] = 0.85 * k; W.shinR[0] = 0.45 * k; W.footL[0] = W.footR[0] = 0.5 * k;
     }
-    if (ball) this.hug(k); else { this.set('armL', -1.5 * k, 0, 0.55 * k); this.set('armR', -1.15 * k, 0, -0.6 * k); W.foreL[0] = -0.8 * k; W.foreR[0] = -0.9 * k; }
+    if (ball) this.hug(k); else if (this.back) { this.set('armL', 0.1 * k, 0, 1.05 * k); this.set('armR', -0.25 * k, 0, -0.7 * k); W.foreL[0] = -0.35 * k; W.foreR[0] = -1.1 * k; } else { this.set('armL', -1.5 * k, 0, 0.55 * k); this.set('armR', -1.15 * k, 0, -0.6 * k); W.foreL[0] = -0.8 * k; W.foreR[0] = -0.9 * k; }
   }
   // On one knee, folded over the man on the ground.
   kneel(f) {

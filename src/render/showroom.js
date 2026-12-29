@@ -8,8 +8,7 @@ import { makeSky, picture } from './stadium.js';
 import { makeBall } from './ball.js';
 
 const { sin, cos, max, min, exp, tan, PI } = Math, CALM = matchMedia('(prefers-reduced-motion: reduce)');
-const STYLE = { fringe: 'joey', curlytop: 'curls', curly: 'curls', long: 'flow', bun: 'tied' }; // hair on My player -> hair on the close-up body
-const loadStar = () => Promise.all([import('../star/body.js'), import('../star/anim.js'), import('../star/skills.js'), import('../star/look.js'), import('../star/looks.js')]).then(async ([body, anim, skills, look, looks]) => { await look.faceReady; return { make: body.makePlayerMesh, Animator: anim.Animator, Skills: skills.Skills, LOOK: look.LOOK, looks }; });
+const loadStar = () => Promise.all([import('../star/body.js'), import('../star/anim.js'), import('../star/skills.js'), import('../star/look.js'), import('../star/looks.js'), import('../star/players.js')]).then(async ([body, anim, skills, look, looks, players]) => { await look.faceReady; return { make: body.makePlayerMesh, Animator: anim.Animator, Skills: skills.Skills, starLook: players.starLook, looks }; });
 
 export class Showroom {
   constructor(renderer) {
@@ -47,7 +46,7 @@ export class Showroom {
     this.want = [info, kit]; if (this.star === null) return; // still on its way
     const S = this.star, t = this.skills?.t ?? 4.3; this.mesh?.dispose(); this.mesh = null; this.skills = null; this.h = info.height / 180;
     if (S) {
-      const own = info.look, look = { ...S.LOOK, hair: own.style === 'fringe' && own.hair === '#241812' ? S.LOOK.hair : own.hair, style: STYLE[own.style] ?? own.style, photo: own.photo !== false ? S.LOOK.photo : null, skin: own.photo !== false ? S.LOOK.skin : own.skin, eyes: own.eyes };
+      const look = S.starLook(info.look);
       const id = (this.job = {}); S.looks.hairReady(look).then(() => { if (this.job !== id) return; this.mesh = S.make({ ...info, look }, kit, { detail: 1024 }); this.scene.add(this.mesh.group); this.anim = new S.Animator(this.mesh, 0.2); this.skills = new S.Skills(this.mesh, this.anim); this.skills.t = t; }).catch((e) => { console.warn(e); this.star = false; this.show(info, kit); });
     } else { this.mesh = makeSimple(info, kit, { detail: 1024 }); this.scene.add(this.mesh.group); this.anim = new SimpleAnimator(this.mesh, 0.2); this.anim.arm = this.anim.tuck = 1; }
   }

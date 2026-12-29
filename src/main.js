@@ -31,6 +31,7 @@ class App {
     r.outputColorSpace = T.SRGBColorSpace; r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.05; r.shadowMap.enabled = true; r.shadowMap.type = T.PCFShadowMap;
     const small = Math.min(screen.width, screen.height) < 500;
     this.quality = small ? 'low' : 'high'; this.maxRatio = Math.min(devicePixelRatio || 1, small ? 2 : 1.75); this.ratio = Math.min(this.maxRatio, 1.5);
+    this.realReady = import('./star/players.js').then(async (p) => { await p.ready(); let simple = false; try { simple = localStorage.getItem('enjoey.simple') === '1'; } catch { /* storage is off */ } this.real = simple ? null : p; }).catch((e) => { console.warn('The realistic players did not load', e); this.real = null; });
     this.room = new Showroom(r); this.input = new Input($('touch')); this.input.onPause = () => this.pause();
     this.hud = new Hud($('hud'), () => this.pause()); this.talk = new Commentary((c) => this.hud.caption(c), this.sound);
     this.mode = 'menu'; this.acc = 0; this.slow = 0; this.frames = 0; this.time = 0;
@@ -66,7 +67,12 @@ class App {
   async go(name, arg) { this.screen = name; if (name !== 'star') this.room.close = 0; this.room.play = name !== 'star'; $('menu').className = 'show ' + name; await SCREENS[name](this, $('menu'), arg); if (this.keys) $('menu').querySelector('button.big')?.focus({ preventScroll: true }); }
   // A match with its own teams and settings. `opts` overrides the saved quick-match choices for this match only; `ctx` (kind, title,
   // onResult(m), next(), back) is kept until the next match. Quick matches (play) use the saved choices and line-up.
-  playWith({ teams = this.teams, opts = {}, ctx = null, quick = false } = {}) {
+  playWith(ask = {}) {
+    if (this.real === undefined) { // the realistic players are still arriving: say so, and start as soon as they are here
+      if (!this.waiting) { const n = Object.assign(document.createElement('div'), { className: 'arriving', textContent: 'The players are coming out…' }); n.setAttribute('role', 'status'); document.body.append(n); this.realReady.then(() => { n.remove(); const w = this.waiting; this.waiting = null; if (this.mode === 'menu') this.playWith(w); }); }
+      this.waiting = ask; return;
+    }
+    const { teams = this.teams, opts = {}, ctx = null, quick = false } = ask;
     this.view?.dispose(); this.view = null;
     const o = quick ? this.opts : { ...this.opts, ...opts }, side = (this.mySide = o.side ?? 0);
     this.ctx = ctx; this.run = o; this.matchTeams = teams; this.lastAward = null; this.resultNote = null;
@@ -76,7 +82,7 @@ class App {
     const humans = o.players === 'vs' ? [{ team: 0 }, { team: 1 }] : o.players === 'coop' ? [{ team: side }, { team: side }] : [{ team: side }]; this.nHumans = humans.length; this.replayIn = -1; this.lastPhase = '';
     this.match = createMatch({ format: o.format, rules: o.rules, weather: o.weather, difficulty: o.difficulty, half: o.half, seed: (Math.random() * 2 ** 31) | 0, humans,
       lineups: this.lineups.map((l) => l.map((p) => ({ id: p.id, ratings: p.ratings, height: p.height, foot: p.foot, star: p.star, pos: p.pos, role: p.role, cele: p.cele }))), ...(o.extra ?? {}) });
-    this.view = new MatchView(this.r, { match: this.match, lineups: this.lineups, kits, teams, quality: this.quality });
+    this.view = new MatchView(this.r, { match: this.match, lineups: this.lineups, kits, teams, quality: this.quality, real: this.real });
     this.hud.start(teams, kits, (i) => this.infoOf(i), this.nHumans); this.mode = 'match'; this.acc = 0; this.resize();
     $('menu').className = ''; this.input.setActive(true); document.activeElement?.blur(); this.sound.whistle(1);
   }
@@ -133,12 +139,13 @@ class App {
     if (this.view && ['menu'].includes(this.mode) === false && !(this.mode === 'result' && this.screen !== 'result')) this.tick(dt); else this.room.draw(dt);
     this.adapt(raw);
   }
-  // Trade sharpness for smoothness when a device struggles.
+  // Trade sharpness for smoothness when a device struggles. If a match still crawls at the lowest sharpness, this device gets the simpler players from the next match on.
   adapt(dt) {
     if (dt > 0.25 || !dt) return; this.time += dt; if (++this.frames < 50) return;
     const fps = this.frames / this.time; this.frames = this.time = 0; let r = this.ratio;
     if (fps < 48) r = Math.max(0.7, r * 0.87); else if (fps > 57 && ++this.slow > 6 && r < this.maxRatio && !this.dropped) { r = Math.min(this.maxRatio, r * 1.12); this.slow = 0; }
     if (r < this.ratio) this.dropped = true;
+    if (this.mode === 'match' && this.view && this.real && this.ratio <= 0.72 && fps < 24) { if ((this.crawl = (this.crawl ?? 0) + 1) >= 6) { this.real = null; try { localStorage.setItem('enjoey.simple', '1'); } catch { /* only for now */ } } } else this.crawl = 0;
     if (Math.abs(r - this.ratio) > 0.02) { this.ratio = r; this.resize(); }
   }
 }
