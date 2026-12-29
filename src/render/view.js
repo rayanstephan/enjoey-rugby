@@ -5,6 +5,8 @@ import { Animator } from './anim.js';
 import { makeStadium, makeSky } from './stadium.js';
 import { makeBall, makeTee, BALL_LEN, TEE_H } from './ball.js';
 import { makeFx, makeRain } from './fx.js';
+import { LampShadows } from './lamp-shadows.js';
+import { Film } from './film.js';
 
 const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ease = (k, dt) => 1 - Math.exp(-dt * k);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -16,6 +18,8 @@ const copyAct = (a, d) => { for (const k of ACT_KEYS) d[k] = a[k]; return d; };
 export class MatchView {
   constructor(renderer, { match, lineups, kits, teams, quality }) {
     this.r = renderer; this.m = match; this.quality = quality; this.kits = kits;
+    this.film = quality === 'low' ? null : new Film(renderer); // the television picture (film.js); never on a low-quality device
+    if (this.film && match.rules === 'arcade') this.film.mat.uniforms.vivid.value = 1; // arcade colours are brighter, as on television
     const s = (this.scene = new T.Scene()), P = match.pitch, rain = match.weather === 'rain';
     this.cam = new T.PerspectiveCamera(30, 1, 0.5, 400);
     const { sky, map } = makeSky(renderer); s.add(sky); s.environment = map; s.environmentIntensity = 0.8; this.env = map;
@@ -32,6 +36,7 @@ export class MatchView {
       s.add(mesh.group);
       return { mesh, anim: new Animator(mesh, (i * 0.37) % 1), prev: { x: p.x, z: p.z, face: p.face }, info, turbo: p.turbo ?? 1, burn: 0, fast: 0 };
     });
+    this.lamps = quality === 'low' ? null : new LampShadows(s, this.players.length); // the faint shadows of the other floodlights (not on slow devices)
     this.ball = makeBall(); this.tee = makeTee(); s.add(this.ball, this.tee); this.prevBall = { x: match.ball.x, y: match.ball.y, z: match.ball.z };
     this.carrier = -2; this.slip = new T.Vector3(); // slip: what is left of the jump when the ball changes hands
     this.fx = makeFx(quality); s.add(this.fx.mesh); if (rain) { this.rain = makeRain(quality); s.add(this.rain.mesh); }
@@ -63,8 +68,9 @@ export class MatchView {
     // than a soccer one. A phone held upright gets a taller lens, not tiny players.
     const n = this.m.pitch.n, want = (n > 9 ? 38 : n > 7 ? 33 : 28) * (Math.min(w, h) < 500 ? 0.84 : 1), // closer on a phone, so players are not tiny
       up = clamp((this.cam.aspect - 0.45) / 0.75, 0, 1);
-    this.fov = lerp(44, 30, up); this.up = lerp(0.62, 0.52, up); this.tall = 1 - up;
-    this.dist = clamp((want * lerp(0.52, 1, up)) / 2 / (Math.tan((this.fov * Math.PI) / 360) * this.cam.aspect), 17, 62);
+    // A long lens from high back, as on television (ComPete's side camera): the stands fill the top of the picture.
+    this.fov = lerp(24, 30, up); this.up = lerp(0.36, 0.46, up); this.tall = 1 - up;
+    this.dist = clamp((want * lerp(0.52, 1, up)) / 2 / (Math.tan((this.fov * Math.PI) / 360) * this.cam.aspect), 17, 70);
     this.lens(this.fov);
   }
   lens(f) { if (Math.abs(this.cam.fov - f) > 0.02 || this.lensW !== this.w) { this.cam.fov = f; this.lensW = this.w; } this.cam.updateProjectionMatrix(); this.fx.scale((this.h * this.r.getPixelRatio()) / (2 * Math.tan((f * Math.PI) / 360))); }
@@ -118,6 +124,7 @@ export class MatchView {
         if (holds && m.fire === p.team && active) { this.fx.flame(x - sn * 0.12, 0.35 + Math.random() * 1.1, z - cs * 0.12, 1, p.vx, p.vz); if (this.quality !== 'low') this.fx.flame(x - sn * 0.1, 0.2 + Math.random() * 0.5, z - cs * 0.1, 0.8, p.vx, p.vz); }
       }
     }
+    this.lamps?.update(this.players);
     this.placeBall(dt, bx, by, bz, jump);
     if (arcade && flash && m.fire >= 0 && active && (withBall < 0 ? b.lastTeam : withBall) === m.fire) { const q = this.ball.position; this.fx.flame(q.x, q.y, q.z, 0.75, b.owner < 0 ? b.vx : 0, b.owner < 0 ? b.vz : 0); }
     if (this.party > 0 && flash && m.phase === 'score') { this.party -= dt; this.fx.confetti(this.focus.x, this.focus.z, this.colors, this.quality === 'low' ? 1 : 3); }
@@ -127,7 +134,15 @@ export class MatchView {
     if (this.hit && (this.hit.age += dt) > 2) this.hit = null;
     this.stadium.near.visible = this.kicking; this.stadium.update(dt, this.joy, this.hit);
     this.fx.update(dt); this.rain?.update(dt, this.kicking ? this.cam.position.x : this.focus.x, this.kicking ? this.cam.position.z : this.focus.z + 8);
-    this.r.render(this.scene, this.cam);
+    this.show(dt, jump);
+  }
+
+  // The picture goes to the screen through the television picture (film.js) while the frames keep up. As ComPete does, it is
+  // switched off for good on a device that cannot hold 40 frames a second over its first 240 (main.js is not ours to change).
+  show(dt, cut) {
+    const f = this.film;
+    if (f?.on && dt > 0) { const s = (this.slow ??= { n: 0, t: 0 }); if (s.n < 240) { s.n++; s.t += dt; if (s.n === 240 && s.t / 240 > 1 / 40) { f.on = false; this.r.film = false; } } }
+    if (f) f.render(this.scene, this.cam, dt, cut); else this.r.render(this.scene, this.cam);
   }
 
   // Replay (SPEC 7.3). record() keeps one frame per simulation step in a preallocated slot. startReplay() plays back the
@@ -180,7 +195,7 @@ export class MatchView {
     else { const q = f < 0.5 ? ba : bb; B.position.set(bx, by, bz); B.quaternion.set(q[3], q[4], q[5], q[6]); }
     for (const mk of this.marks) mk.visible = false;
     this.stadium.update(dt, this.joy, this.hit); this.fx.update(dt); this.rain?.update(dt, this.focus.x, this.focus.z + 8);
-    this.r.render(this.scene, this.cam);
+    this.show(dt, false);
   }
 
   // The ball: in somebody's hands, on a tee, spiralling from a pass, tumbling from a kick or rolling about.
@@ -272,6 +287,6 @@ export class MatchView {
     this.light(k.x + ux * 9, k.z + uz * 9);
   }
 
-  dispose() { this.players.forEach((p) => p.mesh.dispose()); this.ball.dispose(); this.fx.dispose(); this.rain?.dispose(); this.stadium.dispose(); this.env.dispose(); this.sun.shadow.dispose?.(); this.scene.clear(); }
+  dispose() { this.players.forEach((p) => p.mesh.dispose()); this.ball.dispose(); this.fx.dispose(); this.rain?.dispose(); this.lamps?.dispose(); this.film?.dispose(); this.stadium.dispose(); this.env.dispose(); this.sun.shadow.dispose?.(); this.scene.clear(); }
 }
 const _p = new T.Vector3(), _d = new T.Vector3(), _M = new T.Matrix4(), _s = {}, _aim = { ux: 1, uz: 0, x: 0, z: 0, d: 0 }, _ra = {};
