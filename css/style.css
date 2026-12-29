@@ -173,5 +173,5 @@ table.ladder tr.me th, table.ladder tr.me td { color: var(--gold); font-weight: 
 
 .ingoal .pad { background: rgba(31, 174, 90, .92) !important; color: #fff !important; font-size: 11px !important; line-height: 1.1; text-align: center; border-color: #fff; } .ingoal .pad.kick, .ingoal .pad.pass { font-size: 14px !important; }
 .ingoal .pad.sprint { opacity: 1; } .ingoal .pad.sprint * { opacity: 1 !important; }
-.pcpic:has(.photo) { padding: 0; } .pcpic .pcfig.photo { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; margin: 0; object-fit: cover; object-position: 50% 20%; }
+.pcpic:has(.photo) { padding: 0; position: relative; } .pcpic .pcfig.photo { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; margin: 0; object-fit: cover; object-position: 50% 20%; }
 .pcard:has(.photo) .pcnum { color: #fff; text-shadow: 0 1px 3px #000, 0 0 8px rgba(0, 0, 0, .8); z-index: 1; } .pcard .pcovr, .pcard .pcbadge { z-index: 1; }
