@@ -1,0 +1,7 @@
+// The only door into the simulation. Everything outside src/sim imports from here.
+export { createMatch, step } from './match.js';
+export { clockMinute } from './rules.js';
+export { emptyInput, CHARGE_TIME } from './control.js';
+export { FORMATS, DIFFICULTY, DT, BALL_R, GOAL } from './constants.js';
+export { FORMATIONS } from './formations.js';
+export { pickReceiver, dirOf } from './kicks.js';

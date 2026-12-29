@@ -1,0 +1,57 @@
+// A rugby league ball: 29 cm long, 19 cm across, long axis on its own y. Original artwork, no maker's marks.
+import * as T from '../../vendor/three.js';
+
+export const BALL_LEN = 0.145, BALL_RAD = 0.095; // half length, radius at the middle
+
+function skin() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256; const g = c.getContext('2d');
+  g.fillStyle = '#f6f5ef'; g.fillRect(0, 0, 512, 256);
+  // Around the ball is x, tip to tip is y. Four panels, coloured tips, a flash on every second panel.
+  for (const [y, h, col] of [[0, 40, '#d8232f'], [40, 9, '#15244d'], [216, 40, '#d8232f'], [207, 9, '#15244d']]) { g.fillStyle = col; g.fillRect(0, y, 512, h); }
+  for (let i = 0; i < 4; i++) {
+    const x = i * 128 + 64;
+    if (i & 1) { g.fillStyle = '#15244d'; g.beginPath(); g.moveTo(x - 46, 82); g.lineTo(x + 46, 128); g.lineTo(x - 46, 174); g.lineTo(x - 30, 128); g.fill(); g.fillStyle = '#f2c230'; g.beginPath(); g.moveTo(x - 46, 98); g.lineTo(x + 14, 128); g.lineTo(x - 46, 158); g.lineTo(x - 36, 128); g.fill(); }
+    else { g.save(); g.translate(x, 128); g.rotate(-Math.PI / 2); g.fillStyle = '#15244d'; g.font = '900 40px "Arial Narrow", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('EnJoey', 0, 2, 140); g.restore(); }
+    g.strokeStyle = 'rgba(40,40,52,.75)'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(i * 128, 0); g.lineTo(i * 128, 256); g.stroke();
+  }
+  g.strokeStyle = '#30303a'; g.lineWidth = 3; for (let i = 0; i < 9; i++) { g.beginPath(); g.moveTo(249, 100 + i * 7); g.lineTo(263, 100 + i * 7); g.stroke(); } // lacing
+  g.fillStyle = 'rgba(0,0,0,.05)'; for (let y = 2; y < 256; y += 5) for (let x = (y % 2) * 3; x < 512; x += 6) g.fillRect(x, y, 2, 2); // grip pimples
+  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; t.wrapS = T.RepeatWrapping; return t;
+}
+
+const _q = new T.Quaternion(), _r = new T.Quaternion(), _ax = new T.Vector3(), _l = new T.Vector3(), _w = new T.Vector3(), Y = new T.Vector3(0, 1, 0);
+
+export function makeBall() {
+  const pts = []; for (let i = 0; i <= 18; i++) { const a = (i / 18) * Math.PI - Math.PI / 2, y = Math.sin(a); pts.push(new T.Vector2(Math.max(1e-4, BALL_RAD * Math.pow(Math.max(0, 1 - y * y), 0.6)), y * BALL_LEN)); }
+  const m = new T.Mesh(new T.LatheGeometry(pts, 24), new T.MeshStandardMaterial({ map: skin(), roughness: 0.42, envMapIntensity: 0.8 })); m.castShadow = true;
+  const axis = () => _l.set(0, 1, 0).applyQuaternion(m.quaternion);
+  // Swing the long axis part of the way towards direction w.
+  const swing = (w, k) => { axis(); if (_l.dot(w) < 0) w.negate(); _q.setFromUnitVectors(_l, w); _r.identity().slerp(_q, k); m.quaternion.premultiply(_r); };
+  m.spin = (sx, sy, sz, dt) => { const w = Math.hypot(sx, sy, sz); if (w > 0.01) { _ax.set(sx / w, sy / w, sz / w); _q.setFromAxisAngle(_ax, Math.min(w * dt, 1.2)); m.quaternion.premultiply(_q); } };
+  // How high the centre sits when the ball rests on the grass as it is turned now.
+  m.lift = () => { const u = axis().y ** 2; return Math.sqrt(BALL_LEN ** 2 * u + BALL_RAD ** 2 * (1 - u)); };
+  // kind: 'spiral' (passes), 'tumble' (end over end, backwards: punts, bombs, goal kicks), 'roll' (grubbers and loose balls)
+  m.fly = (kind, vx, vy, vz, dt, rate = 11) => {
+    const flat = Math.hypot(vx, vz), v = Math.hypot(flat, vy);
+    if (kind === 'spiral') { if (v > 0.5) { swing(_w.set(vx / v, vy / v, vz / v), 1 - Math.exp(-dt * 16)); _q.setFromAxisAngle(axis(), -dt * 26); m.quaternion.premultiply(_q); } return; }
+    if (flat < 0.05 && kind === 'roll') { axis(); _l.y = 0; if (_l.lengthSq() > 1e-4) swing(_w.copy(_l).normalize(), 1 - Math.exp(-dt * 6)); return; }
+    if (flat > 0.05) _ax.set(vz / flat, 0, -vx / flat); // forward roll
+    if (kind === 'roll') {
+      if (flat < 1.4) { axis(); _l.y *= 0.2; swing(_w.copy(_l).normalize(), 1 - Math.exp(-dt * 7)); }
+      _q.setFromAxisAngle(_ax, Math.min(1, dt * Math.min(15, flat / 0.12))); m.quaternion.premultiply(_q);
+    } else { _q.setFromAxisAngle(_ax, -Math.min(1, dt * rate)); m.quaternion.premultiply(_q); }
+    // Keep the long axis square to the spin, so it turns end over end.
+    axis(); _w.copy(_l).addScaledVector(_ax, -_l.dot(_ax)); if (_w.lengthSq() > 1e-3) swing(_w.normalize(), 1 - Math.exp(-dt * 5));
+  };
+  // Point the long axis along dir, rolled about itself by `turn`. k: how much of the way to go now.
+  m.aim = (dir, turn = 0, k = 1) => { _q.setFromUnitVectors(Y, dir); _r.setFromAxisAngle(Y, turn); _q.multiply(_r); m.quaternion.slerp(_q, k); };
+  m.dispose = () => { m.geometry.dispose(); m.material.map.dispose(); m.material.dispose(); };
+  return m;
+}
+
+// The tee for place kicks: a small cone with a cup, 9 cm high.
+export const TEE_H = 0.07;
+export function makeTee() {
+  const m = new T.Mesh(new T.LatheGeometry([[0.085, 0], [0.08, 0.018], [0.04, 0.045], [0.052, 0.088], [0.034, 0.075], [0.001, 0.06]].map(([x, y]) => new T.Vector2(x, y)), 14), new T.MeshStandardMaterial({ color: '#ff7a1a', roughness: 0.6, side: T.DoubleSide }));
+  m.castShadow = true; m.visible = false; return m;
+}

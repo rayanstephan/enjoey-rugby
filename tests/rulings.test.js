@@ -1,0 +1,434 @@
+// The referee's key decisions, one at a time. Run: node tests/rulings.test.js
+import assert from 'node:assert/strict';
+import { step, emptyInput, clockMinute, dirOf } from '../src/sim/index.js';
+import { newMatch, lineup, playMatch } from './helpers.js';
+import { newSet, countTackle, penalty, scoreTry } from '../src/sim/rules.js';
+import { wrapUp } from '../src/sim/ruck.js';
+import { gather, looseBall } from '../src/sim/actions.js';
+import { doKick, doPass, pickReceiver } from '../src/sim/kicks.js';
+import { startGoalKick } from '../src/sim/goalkick.js';
+import { newController, readController } from '../src/sim/control.js';
+import { makePlan } from '../src/sim/ai.js';
+import { startRuck } from '../src/sim/ruck.js';
+import { CELEBRATIONS } from '../src/sim/constants.js';
+
+let n = 0;
+const test = (name, f) => { try { f(); n++; console.log('ok   ' + name); } catch (e) { console.log('FAIL ' + name + '\n' + e.stack); process.exitCode = 1; } };
+
+// Open play with team 0 (attacking +x) holding the ball at x,z and everybody else parked out of the way.
+function open(o = {}) {
+  const m = newMatch({ seed: 5, ...o }), P = m.pitch, { x = 0, z = 0, team = 0, i = 5 } = o;
+  m.phase = 'play'; m.phaseT = 0; m.restart = null; m.controllers = []; m.human = [false, false];
+  m.players.forEach((p, k) => { p.x = (k % 2 ? 1 : -1) * 2 - P.length / 2 + 6 + (p.team ? 0 : 3); p.z = (k % m.format) * 1.5 - P.width / 2 + 2; p.vx = p.vz = 0; p.act = null; p.onside = true; });
+  const c = m.players[team * m.format + i];
+  c.x = x; c.z = z;
+  Object.assign(m.ball, { owner: c.i, held: true, x, z, y: 1.1, last: c.i, lastTeam: team, kick: null, pass: null });
+  newSet(m, team); m.set.open = true; m.front = 60; m.ref = { x: 0, z: 0 };
+  c.carryX = x; c.dirX = 1; c.face = Math.PI / 2;
+  return { m, c, P };
+}
+// Step until an event of this type turns up.
+function until(m, type, secs = 12, each = null) {
+  for (let t = 0; t < secs * 60; t++) { each?.(m); step(m, []); const e = m.events.find((q) => q.type === type); if (e) return e; }
+  assert.fail(`no ${type} within ${secs} s (phase ${m.phase})`);
+}
+const phase = (m, ph, secs = 12) => { for (let t = 0; t < secs * 60; t++) { step(m, []); if (m.phase === ph) return; } assert.fail(`never got to ${ph}, still ${m.phase}`); };
+const freeze = (m) => m.players.forEach((p) => { p.act = { type: 'getup', t: 0, dur: 1e6, lock: true }; p.vx = p.vz = 0; });
+const kickFrom = (m, c, v) => { doKick(m, c, { kind: 'punt', tx: c.x + 20, tz: c.z }); Object.assign(m.ball, v); m.predT = 0; };
+
+test('forward pass: scrum to the other side', () => {
+  const { m, c } = open(), q = m.players[6];
+  q.x = 6; q.z = 6;
+  doPass(m, c, { to: q.i, err: 0 });
+  assert.equal(until(m, 'forward', 3).p, c.i);
+  assert.equal(until(m, 'scrum', 3).team, 1);
+  assert.equal(m.set.team, 1);
+});
+test('a flat pass and a backward pass are fine', () => {
+  for (const x of [0, -4]) {
+    const { m, c } = open(), q = m.players[6];
+    q.x = x; q.z = 7;
+    doPass(m, c, { to: q.i, err: 0 });
+    for (let i = 0; i < 90; i++) { step(m, []); assert(!m.events.some((e) => e.type === 'forward')); }
+  }
+});
+test('arcade: no forward pass', () => {
+  const { m, c } = open({ rules: 'arcade' }), q = m.players[6];
+  q.x = 6; q.z = 6; doPass(m, c, { to: q.i, err: 0 });
+  for (let i = 0; i < 90; i++) { step(m, []); assert(!m.events.some((e) => e.type === 'forward')); }
+});
+test('knock-on: scrum to the other side, or play on with a free tackle', () => {
+  let { m, c } = open(), tries = 0;
+  do { ({ m, c } = open({ seed: ++tries })); looseBall(m, c); } while (!m.ball.knock);
+  freeze(m);
+  assert.equal(until(m, 'scrum', 4).team, 1);
+  do { ({ m, c } = open({ seed: ++tries })); looseBall(m, c); } while (!m.ball.knock);
+  gather(m, m.players[m.format + 6]);
+  assert.equal(m.set.team, 1); assert.equal(m.set.of, 7); assert.equal(m.phase, 'play');
+});
+test('handover on the sixth tackle', () => {
+  const { m, c } = open();
+  for (let k = 1; k <= 6; k++) {
+    m.phase = 'play'; m.events.length = 0;
+    const by = m.players[m.format + 7];
+    countTackle(m, c, 0, 0, { by: by.i });
+    const e = m.events.find((q) => q.type === 'tackle');
+    assert.equal(e.count, k); assert.equal(e.last, k === 6);
+    if (k === 5) assert.equal(m.set.last, true);
+    if (k === 6) { assert.equal(m.events.find((q) => q.type === 'handover').team, 1); assert.equal(m.ruck.team, 1); assert.deepEqual([m.set.team, m.set.tackle, m.set.of], [1, 0, 6]); } else assert.equal(m.set.team, 0);
+  }
+});
+test('defence retires the full distance, half in arcade', () => {
+  for (const [rules, back] of [['full', 10], ['arcade', 5]]) { const { m, c } = open({ rules }); countTackle(m, c, 0, 0, { by: m.players[20].i }); assert.equal(m.line.team, 1); assert.equal(m.line.x, back); }
+});
+test('carried into touch', () => {
+  const { m, c, P } = open({ x: 10, z: 30 });
+  c.z = P.width / 2;
+  const e = until(m, 'touch', 1);
+  assert.deepEqual([e.team, e.kind], [1, 'carried']);
+  phase(m, 'ruck'); assert.equal(m.ruck.team, 1); assert(Math.abs(m.ruck.z - (P.width / 2 - P.ten)) < 0.01);
+});
+test('kicked out on the full: back where it was kicked', () => {
+  const { m, c } = open({ x: 5, z: 20 });
+  kickFrom(m, c, { x: 30, z: 33.9, y: 5, vx: 2, vz: 8, vy: 0 });
+  const e = until(m, 'touch', 2); assert.deepEqual([e.team, e.kind], [1, 'full']);
+  phase(m, 'ruck'); assert(Math.abs(m.ruck.x - 5) < 0.01);
+});
+test('40/20, 20/40 and an ordinary touch-finder', () => {
+  for (const [x, kind, team, out] of [[-15, '4020', 0, 35], [-35, '2040', 0, 15], [5, 'kick', 1, 35], [-15, 'kick', 1, 15]]) {
+    const { m, c } = open({ x, z: 20 });
+    kickFrom(m, c, { x: out, z: 33.8, y: 0.13, vx: 0.5, vz: 6, vy: 0 }); m.ball.kick.bounced = 1;
+    const e = until(m, 'touch', 1); assert.deepEqual([e.team, e.kind], [team, kind]);
+    phase(m, kind === 'kick' ? 'ruck' : 'set');
+    assert.equal(m.set.team, team);
+  }
+});
+test('kick dead: 20 m restart with seven tackles', () => {
+  const { m, c, P } = open({ x: 20 });
+  kickFrom(m, c, { x: 57.5, z: 3, y: 0.13, vx: 8, vz: 0, vy: 0 });
+  const e = until(m, 'dead', 1); assert.deepEqual([e.kind, e.team], ['twenty', 1]);
+  phase(m, 'set'); assert.equal(m.restart.type, 'tap'); assert.equal(m.restart.x, P.length / 2 - 2 * P.ten); assert.deepEqual([m.set.team, m.set.of], [1, 7]);
+  phase(m, 'play'); assert.equal(m.players[m.ball.owner].team, 1);
+});
+test('tackled in his own in-goal: drop-out', () => {
+  const { m, c, P } = open({ x: -53 }), p = m.players[m.format + 7];
+  p.x = -52; p.z = 0; wrapUp(m, c, p, 'tackle');
+  const e = until(m, 'dead', 2); assert.deepEqual([e.kind, e.team], ['dropout', 1]);
+  phase(m, 'set'); assert.deepEqual([m.restart.type, m.restart.team], ['dropout', 0]); assert.equal(m.restart.x, -P.length / 2);
+  assert.equal(until(m, 'kick', 4).kind, 'drop');
+});
+test('held up: play the ball ten out, and it counts', () => {
+  for (let seed = 1; ; seed++) {
+    const { m, c, P } = open({ x: 52, seed }), p = m.players[m.format + 7];
+    p.x = 53; wrapUp(m, c, p, 'tackle');
+    let got = null; for (let i = 0; i < 60 && !got; i++) { step(m, []); got = m.events.find((e) => ['heldup', 'try'].includes(e.type)); if (got) break; }
+    if (got.type === 'try') { assert(seed < 40); continue; }
+    assert.equal(got.p, c.i); assert.equal(m.ruck.x, P.length / 2 - P.ten); assert.equal(m.set.tackle, 1); assert.equal(m.phase, 'ruck');
+    return;
+  }
+});
+test('try, then a conversion in line with it, then the side that conceded kicks off', () => {
+  const { m, c } = open({ x: 48, z: 15 });
+  const e = until(m, 'try', 4); assert.deepEqual([e.team, e.p, e.score[0]], [0, c.i, 4]);
+  const z = m.ball.z;
+  phase(m, 'goalkick'); assert.equal(m.goalKick.kind, 'conversion'); assert(Math.abs(m.goalKick.z - z) < 1.6, `${m.goalKick.z} ${z}`); assert(m.goalKick.x < 40 && m.goalKick.x > 10);
+  const g = until(m, 'goal', 9); assert.equal(m.score[0], g.good ? 6 : 4);
+  phase(m, 'set'); assert.deepEqual([m.restart.type, m.restart.team], ['kickoff', 1]);
+  assert.equal(m.ball.owner, -1); assert.equal(until(m, 'kick', 3).kind, 'place');
+});
+test('penalty in range is a shot at goal, out of range a kick for touch and a tap', () => {
+  let { m } = open(); penalty(m, 0, 'offside', 20, 20, 10);
+  phase(m, 'goalkick'); assert.equal(m.goalKick.kind, 'penalty'); assert.equal(m.goalKick.team, 0); assert.equal(m.goalKick.x, 20);
+  const g = until(m, 'goal', 9); assert.equal(g.pts, g.good ? 2 : 0);
+  ({ m } = open()); penalty(m, 0, 'offside', 20, -20, 10);
+  phase(m, 'set'); assert.equal(m.restart.type, 'tap'); assert(m.restart.x > -10); assert.deepEqual([m.set.team, m.set.tackle, m.set.of], [0, 0, 6]);
+});
+test('field goal: 1 point, 2 from beyond the 40', () => {
+  for (const [x, pts] of [[25, 1], [5, 2]]) for (let seed = 1; ; seed++) {
+    const { m, c } = open({ x, seed }); doKick(m, c, { kind: 'drop', err: 0.1 });
+    const e = until(m, 'goal', 5); if (!e.good) { assert(seed < 30); continue; }
+    assert.deepEqual([e.kind, e.pts, m.score[0]], ['field', pts, pts]);
+    phase(m, 'set'); assert.deepEqual([m.restart.type, m.restart.team], ['kickoff', 1]); break;
+  }
+});
+test('second high tackle by the same man: sin bin for ten game minutes, then back', () => {
+  const { m } = open({ half: 60 }), p = m.players[m.format + 7];
+  penalty(m, 0, 'high', p.i, 0, 0); assert.equal(p.bin, 0);
+  penalty(m, 0, 'high', p.i, 0, 0); assert(m.events.some((e) => e.type === 'sinbin' && e.p === p.i)); assert.equal(p.bin, 15);
+  assert.equal(until(m, 'back', 200).p, p.i); assert.equal(p.bin, 0);
+});
+test('level at full time: golden point in full rules, a draw in arcade', () => {
+  for (const rules of ['full', 'arcade']) {
+    const { m, c } = open({ rules, half: 60 }); m.period = 2; m.time = 59.99; m.siren = false;
+    until(m, 'siren', 1); m.phase = 'play'; countTackle(m, c, 0, 0, { by: 20 });
+    if (rules === 'arcade') { until(m, 'full', 4); continue; }
+    until(m, 'golden', 4); assert.equal(m.period, 3); phase(m, 'play'); assert(clockMinute(m) > 80);
+    // First score wins, without a conversion.
+    const k = m.players[5]; m.ball.kick = null; m.players.forEach((p) => { p.act = null; p.x = -30 * dirOf(m, 0); }); k.x = 51 * dirOf(m, 0); k.z = 0; gather(m, k);
+    until(m, 'try', 3); until(m, 'full', 6); assert.equal(m.phase, 'full');
+  }
+});
+test('after the siren play goes on to the next tackle', () => {
+  const { m, c } = open({ half: 60 }); m.time = 59.99; until(m, 'siren', 1); assert.equal(m.phase, 'play');
+  countTackle(m, c, 0, 0, { by: 20 }); until(m, 'half', 3); phase(m, 'set', 6); assert.equal(m.period, 2); assert.equal(m.ends, -1);
+});
+test('offside tackle: six again past the 40, a penalty before it', () => {
+  for (const [x, want] of [[10, 'sixagain'], [-30, 'penalty']]) for (let seed = 1; ; seed++) {
+    const { m, c } = open({ x, seed }), p = m.players[m.format + 7];
+    m.set.tackle = 3; m.ruck = { x, z: 0, team: 0, dh: c.i, pl: 0, markers: [], served: true, id: 1 }; m.line = { team: 1, x: x + 30 };
+    p.x = x + 0.7; p.z = 0; p.onside = false; p.face = -Math.PI / 2; p.act = { type: 'tackle', t: 0, dur: 0.4, lock: true };
+    let got = null; for (let i = 0; i < 90 && !got; i++) { step(m, []); got = m.events.find((e) => ['sixagain', 'penalty', 'miss'].includes(e.type)); }
+    if (!got || got.type === 'miss') { assert(seed < 40); continue; }
+    assert.equal(got.type, want); assert.equal(got.team, 0); if (want === 'sixagain') assert.equal(m.set.tackle, 0); break;
+  }
+});
+test('a person can take a goal kick: aim, hold, let go in the zone', () => {
+  let good = 0;
+  for (let s = 1; s <= 30; s++) {
+    const m = newMatch({ seed: s, difficulty: 'easy', humans: [{ team: 0 }] }); startGoalKick(m, { kind: 'conversion', team: 0, x: 30, z: 5 });
+    const g = m.goalKick, i = emptyInput(); assert(g.human); assert(m.players[g.taker].star);
+    let held = 0;
+    for (let t = 0; t < 700 && g.good === null; t++) { i.kick = t > 20 && g.power < (g.need + g.sweet) / 2 && g.stage === 'aim'; if (i.kick) held++; step(m, [i]); }
+    assert(held > 40 && held < 65, 'held ' + held); if (g.good) good++;
+  }
+  assert(good >= 22, 'only ' + good + ' of 30');
+});
+test('aiming right goes to the right of the kicker', () => {
+  const at = (x) => { const m = newMatch({ seed: 3, rules: 'arcade', humans: [{ team: 0 }] }); startGoalKick(m, { kind: 'conversion', team: 0, x: 20, z: 0 }); const g = m.goalKick, i = { ...emptyInput(), x }; for (let t = 0; t < 40; t++) step(m, [i]); i.x = 0; i.kick = true; while (g.power < 0.65) step(m, [i]); i.kick = false; while (g.stage !== 'fly') step(m, [i]); return m.ball.vz * dirOf(m, 0); };
+  assert(at(1) > 1); assert(at(-1) < -1);
+});
+test('same seed, same match', () => {
+  const run = () => { const m = newMatch({ seed: 9 }); for (let i = 0; i < 6000; i++) step(m, []); return JSON.stringify([m.score, m.ball, m.players.map((p) => [p.x, p.z])]); };
+  assert.equal(run(), run());
+});
+// Phase 2 features: player stats, celebrations, scenarios, two people, dummies, cut-outs and set plays.
+test('player stats: the try scorer, the kicker and the tackler are credited', () => {
+  const { m, c } = open({ x: 48, z: 15 });
+  assert.equal(m.playerStats.length, m.players.length);
+  until(m, 'try', 4);
+  assert.equal(m.playerStats[c.i].tries, 1); assert.equal(m.stats[0].tries, 1);
+  phase(m, 'goalkick'); const g = m.goalKick, k = m.players[g.taker];
+  until(m, 'goal', 9);
+  assert.equal(m.playerStats[k.i].goalAttempts, 1); assert.equal(m.playerStats[k.i].goals, g.good ? 1 : 0);
+  const q = open(), p = q.m.players[q.m.format + 7];
+  wrapUp(q.m, q.c, p, 'hit');
+  assert.equal(q.m.playerStats[p.i].tackles, 1); assert.equal(q.m.playerStats[p.i].bigHits, 1);
+});
+test('celebrations: the player\'s own style when he has one, otherwise a seeded one', () => {
+  const L = [lineup(13, 80, 3, true), lineup(13, 80, 4)];
+  L[0].forEach((p) => { p.cele = 'spin'; });
+  const m = newMatch({ seed: 6, lineups: L }), mine = new Set(), others = new Set();
+  for (let t = 0; t < 60 * 700 && mine.size + others.size < 2; t++) {
+    step(m, []);
+    for (const p of m.players) if (p.act?.type === 'celebrate') (p.team === 0 ? mine : others).add(p.act.style);
+  }
+  assert(mine.size + others.size > 0, 'no celebration seen');
+  assert(!mine.size || [...mine].every((s) => s === 'spin'));
+  assert([...others].every((s) => CELEBRATIONS.includes(s)));
+});
+test('comeback scenario: starts from a play-the-ball with the score, clock and tackles given, and no kick-off', () => {
+  const sc = { score: [10, 14], period: 2, left: 20, attack: 0, at: 0.5, tackle: 2 }, m = newMatch({ seed: 4, scenario: sc });
+  assert.deepEqual(m.score, [10, 14]); assert.equal(m.phase, 'ruck'); assert.equal(m.time, m.half - 20); assert.equal(m.period, 2);
+  assert.deepEqual([m.set.team, m.set.tackle, m.set.of], [0, 2, 6]);
+  for (let t = 0; t < 300; t++) { step(m, []); assert(!m.events.some((e) => e.type === 'kickoff')); }
+  playMatch(m);
+  assert.equal(m.phase, 'full');
+});
+test('two people: the first takes the kick, the second steps off the kicker, and kicks report their controller', () => {
+  const m = newMatch({ seed: 2, humans: [{ team: 0 }, { team: 0 }] });
+  startGoalKick(m, { kind: 'conversion', team: 0, x: 30, z: 5 });
+  assert.equal(m.goalKick.ctrl, 0); assert.equal(m.goalKick.human, true);
+  m.controllers[1].player = m.goalKick.taker; // the second person starts on the kicker
+  step(m, [emptyInput(), emptyInput()]);
+  assert.equal(m.controllers[0].player, m.goalKick.taker); assert.notEqual(m.controllers[1].player, m.goalKick.taker);
+  const other = newMatch({ seed: 2, humans: [{ team: 0 }] }); startGoalKick(other, { kind: 'conversion', team: 1, x: 30, z: 5 });
+  assert.equal(other.goalKick.ctrl, -1); assert.equal(other.goalKick.human, false);
+});
+test('two people on one side: the carrier keeps the ball, the other takes the best support runner', () => {
+  const { m, c } = open();
+  m.controllers = [newController(0), newController(0)]; m.controllers[0].player = c.i;
+  step(m, [emptyInput(), emptyInput()]);
+  assert.equal(m.controllers[0].player, c.i);
+  const s = m.controllers[1].player;
+  assert(s >= 0 && s !== c.i && m.players[s].team === 0, 'second person has no player');
+});
+test('dummy: pass and step together is a fake, no ball goes, and the defenders close by hesitate', () => {
+  const { m, c } = open();
+  m.controllers = [newController(0)]; m.controllers[0].player = c.i; m.steered = { [c.i]: 1 };
+  const d = m.players[m.format + 1]; d.x = c.x + 3; d.z = c.z;
+  step(m, [{ ...emptyInput(), pass: true, step: true }]);
+  const e = m.events.find((q) => q.type === 'step'); assert.equal(e.kind, 'dummy');
+  assert(!m.events.some((q) => q.type === 'pass') && m.ball.owner === c.i);
+  assert(d.tackleCd > 0.3, 'defender did not hesitate');
+});
+test('cut-out: a pass held 0.3 s or more goes to the next man out, a quick tap to the first, and is marked long', () => {
+  for (const [hold, cut] of [[5, false], [25, true]]) {
+    const { m, c } = open(), ctrl = newController(0);
+    ctrl.player = c.i; m.controllers = [ctrl]; m.steered = { [c.i]: 1 };
+    m.players[6].x = c.x + 10; m.players[6].z = 8; m.players[7].x = c.x + 12; m.players[7].z = -8;
+    for (let t = 0; t < hold; t++) step(m, [{ ...emptyInput(), pass: true }]);
+    const want = pickReceiver(m, c, null, cut).i;
+    step(m, [emptyInput()]);
+    const e = until(m, 'pass', 1);
+    assert.equal(e.to, want); if (cut) assert.equal(e.long, true);
+  }
+});
+test('set play: called in the ruck, used once for the next play-the-ball; the computer side calls its own', () => {
+  const { m, c } = open(), ctrl = newController(0);
+  ctrl.player = c.i; m.controllers = [ctrl]; m.steered = { [c.i]: 1 }; m.human = [true, false];
+  m.phase = 'ruck'; m.ruck = { x: 0, z: 0, team: 0, pl: c.i, dh: c.i, id: 1, stage: 'wait', t: 0, markers: [], served: false, hold: 0 };
+  readController(m, ctrl, { ...emptyInput(), play: 4 });
+  assert.equal(m.set.play, 'crossover'); assert.deepEqual(m.events.filter((e) => e.type === 'play').map((e) => [e.team, e.kind]), [[0, 'crossover']]);
+  readController(m, ctrl, { ...emptyInput(), play: 4 });
+  assert.equal(m.events.filter((e) => e.type === 'play').length, 1);
+  m.events.length = 0;
+  startRuck(m, 0, 20, 0, { pl: c.i });
+  assert.equal(m.set.play, null); assert.equal(m.plan.play, 'crossover'); assert.equal(m.plan.kind, 'hitup');
+  assert.equal(m.events.filter((e) => e.type === 'play').length, 0);
+  assert.equal(makePlan(m, 0, 'far').side, -1); assert.equal(makePlan(m, 0, 'near').side, 1);
+  m.events.length = 0; newSet(m, 1); startRuck(m, 1, -20, 0, { pl: m.format + 6 });
+  assert(m.events.some((e) => e.type === 'play' && e.team === 1));
+});
+// The Bunker (full rules): a try can go upstairs, and the verdict decides it. Step until `stop` says so, keeping every event on the way.
+function through(m, secs, stop) {
+  const seen = [];
+  for (let t = 0; t < secs * 60; t++) { step(m, []); seen.push(...m.events); if (stop(m)) return seen; }
+  assert.fail(`not stopped within ${secs} s (phase ${m.phase})`);
+}
+test('bunker try: the points wait for the verdict, then the try and its conversion', () => {
+  const { m } = open({ x: 48, z: 15, debug: { bunker: 'try' } });
+  through(m, 8, (q) => q.phase === 'bunker');
+  assert.deepEqual([m.score[0], m.stats[0].tries, m.scorers.length], [0, 0, 0]);
+  const ev = through(m, 8, (q) => q.phase === 'goalkick');
+  const b = ev.findIndex((e) => e.type === 'bunker'), t = ev.findIndex((e) => e.type === 'try');
+  assert.deepEqual([ev[b].verdict, ev[b].check], ['try', 'grounding']);
+  assert(b >= 0 && t > b, 'the try came before the verdict');
+  assert.equal(ev[t].score[0], 4); assert.equal(m.score[0], 4); assert.equal(m.stats[0].tries, 1);
+  assert.equal(m.goalKick.kind, 'conversion');
+});
+test('bunker no try: no points and no try stat; held up, with the ruling', () => {
+  const { m, c } = open({ x: 48, z: 15, debug: { bunker: 'no try' } });
+  const ev = through(m, 9, (q) => q.phase === 'ruck');
+  assert.equal(ev.find((e) => e.type === 'bunker').verdict, 'no try');
+  assert(!ev.some((e) => e.type === 'try' || e.type === 'goal'));
+  assert.deepEqual([m.score[0], m.stats[0].tries, m.scorers.length], [0, 0, 0]);
+  assert.equal(ev.find((e) => e.type === 'heldup').p, c.i);
+  assert(ev.some((e) => e.type === 'call' && e.kind === 'heldup'));
+  assert.deepEqual([m.ruck.team, m.set.tackle], [0, 1]);
+});
+test('bunker: a grounding near the touch-in-goal line is checked for touch, and a no try is a handover there', () => {
+  const { m, c } = open({ debug: { bunker: 'no try' } });
+  c.x = 51; c.z = 33.5; scoreTry(m, c); // grounded here, a metre off the touch-in-goal line
+  assert.equal(m.phase, 'bunker');
+  const ev = through(m, 9, (q) => q.phase === 'dead');
+  assert.equal(ev.find((e) => e.type === 'bunker').check, 'touch');
+  const t = ev.find((e) => e.type === 'touch');
+  assert.deepEqual([t.team, t.kind], [1, 'carried']);
+  assert.equal(m.next.do, 'ruck'); assert.equal(m.next.team, 1);
+  assert.equal(m.stats[0].tries, 0);
+});
+test('bunker: a pass just forward is checked, and a no try is the forward-pass ruling', () => {
+  const { m, c } = open({ x: 48, z: 15, debug: { bunker: 'no try' } });
+  m.lastPass = { team: 0, by: c.i, x: 46, z: 15, fwd: 1.2 };
+  const ev = through(m, 9, (q) => q.phase === 'dead');
+  assert.equal(ev.find((e) => e.type === 'bunker').check, 'forward pass');
+  assert(ev.some((e) => e.type === 'forward' && e.p === c.i));
+  assert.deepEqual([m.next.do, m.next.team], ['scrum', 1]);
+});
+test('bunker: arcade never goes upstairs', () => {
+  const { m } = open({ rules: 'arcade', x: 48, z: 15, debug: { bunker: 'try' } });
+  let tried = false, upstairs = false;
+  for (let t = 0; t < 600 && !tried; t++) { step(m, []); upstairs ||= m.phase === 'bunker'; tried = m.stats[0].tries > 0; }
+  assert(tried); assert(!upstairs);
+});
+test('bunker: every verdict ends, through whole matches', () => {
+  for (const verdict of ['try', 'no try']) {
+    let upstairs = 0;
+    for (let seed = 1; seed <= 3; seed++) { const m = newMatch({ seed, half: 60, debug: { bunker: verdict } }); upstairs += playMatch(m).bunker ?? 0; assert.equal(m.phase, 'full'); }
+    assert(upstairs > 0, 'no bunker for ' + verdict);
+  }
+});
+test('bunker turns up in ordinary full-rules matches, and never in arcade', () => {
+  let n = 0;
+  for (let seed = 1; seed <= 4; seed++) n += playMatch(newMatch({ seed, half: 60 })).bunker ?? 0;
+  assert(n > 0, 'no bunker in 4 matches');
+  for (let seed = 1; seed <= 2; seed++) assert.equal(playMatch(newMatch({ seed, half: 60, rules: 'arcade' })).bunker ?? 0, 0);
+});
+test('the last pass is remembered with how far forward it went', () => {
+  const { m, c } = open(), q = m.players[6];
+  m.ball.pass = { by: c.i, team: 0, x: 10, z: 0 }; m.ball.x = 12; m.ball.z = 0;
+  gather(m, q);
+  assert.equal(m.lastPass.by, c.i); assert(Math.abs(m.lastPass.fwd - 2) < 1e-9);
+  m.ball.pass = { by: c.i, team: 1, x: 10, z: 0 }; gather(m, q);
+  assert.equal(m.lastPass, null);
+});
+// Skill drills: one person, no clock. Each drill is played to its end, checking every step.
+const DRILLS = ['goalkick', 'tackle', 'run', 'catch'];
+const drillMatch = (kind, seed = 3, difficulty = 'medium') => newMatch({ drill: kind, seed, difficulty, humans: [{ team: 0 }] });
+function playDrill(m, input = () => emptyInput()) {
+  let steps = 0, ok = 0, rounds = 0;
+  for (; m.phase !== 'full' && steps < 60 * 120; steps++) {
+    step(m, [input(m)]);
+    for (const e of m.events) if (e.type === 'drill') { rounds++; if (e.ok) ok++; }
+    for (const p of m.players) assert(Number.isFinite(p.x + p.z + p.vx + p.vz + p.face), `NaN in player ${p.i}`);
+    assert(Number.isFinite(m.ball.x + m.ball.y + m.ball.z + m.ball.vx + m.ball.vy + m.ball.vz), 'NaN in ball');
+    assert(m.phase !== 'half' && m.phase !== 'bunker' && m.time === 0, `drill in phase ${m.phase}, clock ${m.time}`);
+  }
+  assert.equal(m.phase, 'full', `drill never ended (${m.phase})`);
+  assert(m.drill.done && m.drill.round === m.drill.of, 'drill not done');
+  assert.equal(rounds, m.drill.of); assert.equal(m.drill.score, ok);
+  assert.equal(m.rules, 'arcade');
+  return { steps, ok };
+}
+test('every drill with no input reaches full by itself, each round judged once, and scores nothing', () => {
+  for (const kind of DRILLS) { const r = playDrill(drillMatch(kind)); assert(r.steps < 60 * 95, kind); assert.equal(r.ok, 0, kind + ' scored with no input'); }
+});
+test('goal kick drill: aiming straight and releasing in the green zone scores some', () => {
+  let ok = 0;
+  for (const seed of [1, 2, 3]) ok += playDrill(drillMatch('goalkick', seed, 'easy'), (q) => {
+    const g = q.goalKick, i = emptyInput();
+    if (g && g.stage === 'aim') i.kick = g.armed && g.power < (g.need + g.sweet) / 2;
+    return i;
+  }).ok;
+  assert(ok >= 1, 'no goal from the green zone');
+});
+test('run drill: sprinting straight and stepping once past the nearest defender scores some on easy', () => {
+  let ok = 0;
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    let stepped = -1; // one sidestep per round, away from the nearest defender when he is about 3 m off
+    ok += playDrill(drillMatch('run', seed, 'easy'), (q) => {
+      const i = emptyInput(), k = q.ball.owner >= 0 ? q.players[q.ball.owner] : null;
+      if (!k || k.team !== 0) return i;
+      i.x = q.ends; i.sprint = true;
+      let near = null;
+      for (const f of q.players) if (f.team === 1 && f.bin <= 0 && (!near || Math.hypot(f.x - k.x, f.z - k.z) < Math.hypot(near.x - k.x, near.z - k.z))) near = f;
+      if (near && q.drill.round !== stepped && Math.hypot(near.x - k.x, near.z - k.z) < 3.2) { stepped = q.drill.round; i.step = true; i.x = 0.3 * q.ends; i.z = near.z > k.z ? -1 : 1; }
+      return i;
+    }).ok;
+  }
+  assert(ok >= 1, 'no try from the run');
+});
+test('tackle drill: pressing tackle when the runner is close reaches full and stops some', () => {
+  let ok = 0;
+  for (const seed of [1, 2, 3]) ok += playDrill(drillMatch('tackle', seed), (q) => {
+    const i = emptyInput(), me = q.players[q.drill.who], foe = q.players[q.drill.foe];
+    if (!me || !foe || q.phase !== 'play') return i;
+    const dx = foe.x - me.x, dz = foe.z - me.z, L = Math.hypot(dx, dz) || 1;
+    i.x = dx / L; i.z = dz / L; i.sprint = L > 3;
+    if (L < 1.6 && q.tick % 6 === 0) i.kick = true;
+    return i;
+  }).ok;
+  assert(ok >= 1, 'no runner stopped');
+});
+test('catch drill: moving under the bomb reaches full and catches some', () => {
+  let ok = 0;
+  for (const seed of [1, 2, 3]) ok += playDrill(drillMatch('catch', seed), (q) => {
+    const i = emptyInput(), me = q.players[q.drill.who], land = q.drill.spot; // a player who has read the bomb runs to where it will come down
+    if (!me || !land || !q.ball.kick) return i;
+    const dx = land.x - me.x, dz = land.z - me.z, L = Math.hypot(dx, dz) || 1;
+    i.x = dx / L; i.z = dz / L; i.sprint = L > 2;
+    return i;
+  }).ok;
+  assert(ok >= 1, 'no bomb caught');
+});
+console.log(`${n} rulings passed`);

@@ -1,0 +1,147 @@
+// Starts everything and runs the clock. The parts stay separate:
+//   sim/ rules and physics   render/ drawing   ui/ screens   input/ controls   audio/ sound and commentary   data/ teams
+import * as T from '../vendor/three.js';
+import { createMatch, step, dirOf, DT, FORMATIONS } from './sim/index.js';
+import { findTeam, pickKits, pickLineup } from './data/teams.js';
+import { faceReady, loadStar, saveStar, starPlayer } from './data/joey.js';
+import { MatchView } from './render/view.js';
+import { Showroom } from './render/showroom.js';
+import { Input, stopZoom } from './input/input.js';
+import { Sound } from './audio/sound.js';
+import { Commentary } from './audio/commentary.js';
+import { Hud } from './ui/hud.js';
+import * as screens from './ui/menus.js';
+import { compScreens } from './ui/comps.js';
+import { extraScreens } from './ui/extras.js';
+import { awardMatch, levelNow } from './data/progress.js';
+
+const SCREENS = { ...screens, ...compScreens, ...extraScreens }; // every screen app.go(name) can open
+
+const $ = (id) => document.getElementById(id);
+const SAVE = 'enjoey.match.v1';
+const DEFAULTS = { difficulty: 'easy', format: 7, half: 120, star: true, rules: 'arcade', weather: 'fine', mine: 'bulldogs', theirs: 'eels', players: 1, replays: true };
+
+class App {
+  constructor() {
+    stopZoom();
+    try { this.opts = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SAVE)) }; } catch { this.opts = { ...DEFAULTS }; }
+    if (!FORMATIONS[this.opts.format]) this.opts.format = DEFAULTS.format;
+    this.star = loadStar(); faceReady.then((i) => { if (i) this.redress(); }); this.sound = new Sound();
+    const r = (this.r = new T.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' }));
+    r.outputColorSpace = T.SRGBColorSpace; r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.05; r.shadowMap.enabled = true; r.shadowMap.type = T.PCFShadowMap;
+    const small = Math.min(screen.width, screen.height) < 500;
+    this.quality = small ? 'low' : 'high'; this.maxRatio = Math.min(devicePixelRatio || 1, small ? 2 : 1.75); this.ratio = Math.min(this.maxRatio, 1.5);
+    this.room = new Showroom(r); this.input = new Input($('touch')); this.input.onPause = () => this.pause();
+    this.hud = new Hud($('hud'), () => this.pause()); this.talk = new Commentary((c) => this.hud.caption(c), this.sound);
+    this.mode = 'menu'; this.acc = 0; this.slow = 0; this.frames = 0; this.time = 0;
+    addEventListener('resize', () => this.resize()); addEventListener('orientationchange', () => setTimeout(() => this.resize(), 250));
+    for (const t of ['pointerup', 'keydown', 'touchend']) addEventListener(t, () => this.sound.unlock(), { capture: true, passive: true });
+    addEventListener('keydown', () => { this.keys = true; this.skipReplay(); }, true); addEventListener('pointerdown', () => { this.keys = false; this.skipReplay(); }, true); // move focus for keyboard players only; any press skips a replay
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.pause(); });
+  }
+
+  async init() {
+    this.teams = await Promise.all([findTeam(this.opts.mine), findTeam(this.opts.theirs)]);
+    if (!this.teams[0]) this.teams[0] = await findTeam(DEFAULTS.mine); if (!this.teams[1]) this.teams[1] = await findTeam(DEFAULTS.theirs);
+    this.dress(); this.resize(); await this.go('home');
+    $('loading').remove(); this.prev = performance.now(); if (!new URLSearchParams(location.search).has('still')) requestAnimationFrame((t) => this.frame(t)); document.title = 'EnJoey Rugby';
+  }
+
+  // --- choices
+  set(o) { Object.assign(this.opts, o); if ('format' in o || 'mine' in o) this.line = null; try { localStorage.setItem(SAVE, JSON.stringify(this.opts)); } catch { /* fine */ } }
+  setTeam(side, t) { this.teams[side] = t; this.set(side ? { theirs: t.id } : { mine: t.id }); if (!side) this.dress(); }
+  starInfo() { return (this._star ??= starPlayer(this.star, levelNow())); }
+  setStar(o, look) { this.star = { ...this.star, ...o, look: { ...this.star.look, ...look } }; saveStar(this.star); clearTimeout(this.dt); this.dt = setTimeout(() => this.dress(), 60); this.freshStar(); }
+  freshStar() { this._star = null; if (this.line) this.line = this.line.map((p) => (p.star ? this.starInfo() : p)); }
+  redress() { this.freshStar(); if (this.teams?.[0]) this.dress(); } // his photo has arrived
+  dress() { this.room.show(this.starInfo(), this.teams[0].kits.home); }
+  lineup(side) { return side ? pickLineup(this.teams[1], this.opts.format) : (this.line ??= pickLineup(this.teams[0], this.opts.format, this.opts.star ? this.starInfo() : null)); }
+  setLineup(l) { this.line = l; }
+  infoOf(i) { return i == null || i < 0 ? null : this.lineups[Math.floor(i / this.match.format)][i % this.match.format]; }
+  toggleSound() { this.sound.setOn(!this.sound.on); if (!this.sound.on) this.talk.quiet(); if (this.mode === 'menu') this.go('home', true); }
+  toggleVoice() { this.talk.setOn(!this.talk.on); if (this.mode === 'menu') this.go('home', true); }
+  skipReplay() { if (this.mode === 'match' && this.view?.replaying) { this.view.stopReplay?.(); this.input.readAll(this.nHumans); } } // the press that skips it is not a play
+
+  // --- moving between screens
+  async go(name, arg) { this.screen = name; if (name !== 'star') this.room.close = 0; $('menu').className = 'show ' + name; await SCREENS[name](this, $('menu'), arg); if (this.keys) $('menu').querySelector('button.big')?.focus({ preventScroll: true }); }
+  // A match with its own teams and settings. `opts` overrides the saved quick-match choices for this match only; `ctx` (kind, title,
+  // onResult(m), next(), back) is kept until the next match. Quick matches (play) use the saved choices and line-up.
+  playWith({ teams = this.teams, opts = {}, ctx = null, quick = false } = {}) {
+    this.view?.dispose(); this.view = null;
+    const o = quick ? this.opts : { ...this.opts, ...opts }, side = (this.mySide = o.side ?? 0);
+    this.ctx = ctx; this.run = o; this.matchTeams = teams; this.lastAward = null; this.resultNote = null;
+    const star = (k) => (k === side && o.star ? this.starInfo() : null); // Joey plays for the player's side
+    this.lineups = [0, 1].map((k) => (quick ? this.lineup(k) : pickLineup(teams[k], o.format, star(k))));
+    const kits = pickKits(teams[0], teams[1]);
+    const humans = o.players === 'vs' ? [{ team: 0 }, { team: 1 }] : o.players === 'coop' ? [{ team: side }, { team: side }] : [{ team: side }]; this.nHumans = humans.length; this.replayIn = -1; this.lastPhase = '';
+    this.match = createMatch({ format: o.format, rules: o.rules, weather: o.weather, difficulty: o.difficulty, half: o.half, seed: (Math.random() * 2 ** 31) | 0, humans,
+      lineups: this.lineups.map((l) => l.map((p) => ({ id: p.id, ratings: p.ratings, height: p.height, foot: p.foot, star: p.star, pos: p.pos, role: p.role, cele: p.cele }))), ...(o.extra ?? {}) });
+    this.view = new MatchView(this.r, { match: this.match, lineups: this.lineups, kits, teams, quality: this.quality });
+    this.hud.start(teams, kits, (i) => this.infoOf(i), this.nHumans); this.mode = 'match'; this.acc = 0; this.resize();
+    $('menu').className = ''; this.input.setActive(true); document.activeElement?.blur(); this.sound.whistle(1);
+  }
+  play() { this.playWith({ quick: true }); }
+  pause() { if (this.mode !== 'match' || this.match.phase === 'full') return; this.mode = 'paused'; this.input.setActive(false); this.sound.quiet(); this.talk.quiet(); this.go('pause'); }
+  resume() { this.mode = 'match'; $('menu').className = ''; this.input.setActive(true); this.prev = performance.now(); }
+  endMatch() {
+    this.mode = 'result'; this.input.setActive(false); this.hud.hide(); const m = this.match;
+    try { this.lastAward = this.ctx?.kind === 'drill' ? null : awardMatch(this, m); } catch (e) { console.error(e); } // Joey's XP and badges (a drill pays its own XP)
+    if (this.lastAward) { this.freshStar(); if (this.lastAward.levelUp) this.dress(); }
+    const note = this.ctx?.onResult?.(m); this.resultNote = typeof note === 'string' ? note : null; // a competition records the game here
+    this.go('result');
+  }
+  // Test helper: ends the current match with a made-up score through endMatch, the same path as a real result.
+  simResult(a, b) { const m = this.match; if (!m) return false; this.view?.stopReplay?.(); m.score = [a, b]; m.phase = 'full'; m.phaseT = 4; this.endMatch(); return true; }
+  // Leave match: a special match goes back to ctx.back (or home) and is not a result; a quick match goes to set-up.
+  quit() { const c = this.ctx; this.leave(); this.ctx = null; this.resultNote = null; if (c) this.go(c.back ?? 'home'); else this.go('setup'); }
+  leave() { this.mode = 'menu'; this.view?.dispose(); this.view = null; this.hud.hide(); this.input.setActive(false); this.sound.quiet(); this.talk.quiet(); }
+
+  resize() { const w = innerWidth, h = innerHeight; this.r.setPixelRatio(this.ratio); this.r.setSize(w, h, false); this.room.resize(w, h); this.view?.resize(w, h); }
+
+  // --- every frame
+  tick(dt) { // advance the match by dt seconds and draw it
+    const m = this.match, evs = [], v = this.view, bunker = m.phase === 'bunker', replays = (this.run ?? this.opts).replays !== false;
+    if (this.mode === 'match') {
+      if (this.replayIn >= 0 && (this.replayIn -= dt) < 0) { this.replayIn = -1; v.startReplay?.(3.2, 0.45); }
+      if (v.replaying && !bunker) { this.acc = 0; this.input.readAll(this.nHumans); } // a replay plays instead of the match; presses are dropped
+      else {
+        this.acc = Math.min(this.acc + dt, 0.1);
+        while (this.acc >= DT) {
+          this.acc -= DT; v.beforeStep(); step(m, this.input.readAll(this.nHumans));
+          if (m.events.length) { evs.push(...m.events); v.onEvents(m.events); }
+        }
+      }
+      if (replays && (evs.some((e) => e.type === 'try') || (bunker && this.lastPhase !== 'bunker'))) this.replayIn = 0.7;
+      if (bunker && this.lastPhase !== 'bunker') this.sound.roll(); else if (!bunker && this.lastPhase === 'bunker') this.sound.stopRoll();
+      this.lastPhase = m.phase;
+      this.pads(m);
+      this.sound.onEvents(evs); this.hud.onEvents(evs, m); if (!m.drill) this.talk.onEvents(evs, (i) => this.infoOf(i), dt); this.hud.update(m, dt); this.hud.replay(!!v.replaying); this.sound.level(v.joy);
+      if (m.phase === 'full' && m.phaseT > 3) this.endMatch();
+    }
+    v.draw(this.mode === 'paused' ? 0 : dt, this.acc / DT);
+  }
+  pads(m) { // which touch buttons make sense right now
+    const me = this.mySide ?? 0, b = m.ball, p = m.players[b.owner]; let own = m.set.team; // the same reading as the match: whoever has it, is about to catch it, or can chase the other side's kick
+    if (m.phase === 'ruck' || m.phase === 'scrum') own = m.ruck?.team ?? own; else if (m.phase === 'set' && m.restart) own = m.restart.team; else if (p) own = p.team; else if (b.target >= 0) own = b.lastTeam; else if (b.kick) own = 1 - b.kick.team;
+    if (m.phase === 'goalkick') this.input.mode(m.goalKick?.human && (m.goalKick.ctrl ?? 0) === 0 ? 'goalkick' : 'watch'); else this.input.mode(own === me ? 'play' : 'defend');
+    this.input.setPlays(own === me && (m.phase === 'ruck' || (m.phase === 'set' && m.restart?.type === 'tap'))); // set plays: the touch side with the ball
+    this.input.setDrop(!!p && p.i === m.controllers[0]?.player && m.phase === 'play' && Math.hypot((dirOf(m, me) * m.pitch.length) / 2 - p.x, p.z) < 4 * m.pitch.ten);
+  }
+  frame(t) {
+    requestAnimationFrame((q) => this.frame(q));
+    const raw = Math.max(0, (t - this.prev) / 1000), dt = Math.min(0.1, raw); this.prev = t;
+    if (this.view && ['menu'].includes(this.mode) === false && !(this.mode === 'result' && this.screen !== 'result')) this.tick(dt); else this.room.draw(dt);
+    this.adapt(raw);
+  }
+  // Trade sharpness for smoothness when a device struggles.
+  adapt(dt) {
+    if (dt > 0.25 || !dt) return; this.time += dt; if (++this.frames < 50) return;
+    const fps = this.frames / this.time; this.frames = this.time = 0; let r = this.ratio;
+    if (fps < 48) r = Math.max(0.7, r * 0.87); else if (fps > 57 && ++this.slow > 6 && r < this.maxRatio && !this.dropped) { r = Math.min(this.maxRatio, r * 1.12); this.slow = 0; }
+    if (r < this.ratio) this.dropped = true;
+    if (Math.abs(r - this.ratio) > 0.02) { this.ratio = r; this.resize(); }
+  }
+}
+
+const app = new App(); globalThis.enjoey = app;
+app.init().catch((e) => { console.error(e); const l = $('loading'); if (l) l.textContent = 'EnJoey Rugby could not start. Check the internet connection, then reload the page.'; });

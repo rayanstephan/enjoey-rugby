@@ -1,0 +1,38 @@
+{
+ "updated": "2026-12-29",
+ "favourites": [
+  "bulldogs",
+  "eels",
+  "panthers",
+  "roosters",
+  "storm",
+  "broncos",
+  "rabbitohs",
+  "sharks",
+  "lebanon",
+  "australia",
+  "new-zealand",
+  "england",
+  "tonga",
+  "samoa",
+  "nsw-blues",
+  "qld-maroons"
+ ],
+ "leagues": [
+  {
+   "id": "nrl",
+   "name": "NRL",
+   "teams": 17
+  },
+  {
+   "id": "international",
+   "name": "International",
+   "teams": 38
+  },
+  {
+   "id": "rep",
+   "name": "Origin & rep",
+   "teams": 5
+  }
+ ]
+}

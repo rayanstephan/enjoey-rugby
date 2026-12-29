@@ -1,0 +1,277 @@
+// Draws a match. It only reads the match state; it never changes it.
+import * as T from '../../vendor/three.js';
+import { makePlayerMesh } from './body.js';
+import { Animator } from './anim.js';
+import { makeStadium, makeSky } from './stadium.js';
+import { makeBall, makeTee, BALL_LEN, TEE_H } from './ball.js';
+import { makeFx, makeRain } from './fx.js';
+
+const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ease = (k, dt) => 1 - Math.exp(-dt * k);
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const REST = 0.13;            // height of the ball's centre in the match state when it lies on the grass (sim BALL_R)
+export const AIM_ANGLE = 0.24; // radians off the middle of the posts at goalKick.aim = 1 (sim GOAL.spread)
+const REC = 360, ACT_KEYS = ['type', 't', 'dur', 'kind', 'side', 'hit', 'power', 'fall', 'high', 'big', 'style', 'made', 'ptb', 'lock']; // replay: 6 s at 60 steps a second
+const copyAct = (a, d) => { for (const k of ACT_KEYS) d[k] = a[k]; return d; };
+
+export class MatchView {
+  constructor(renderer, { match, lineups, kits, teams, quality }) {
+    this.r = renderer; this.m = match; this.quality = quality; this.kits = kits;
+    const s = (this.scene = new T.Scene()), P = match.pitch, rain = match.weather === 'rain';
+    this.cam = new T.PerspectiveCamera(30, 1, 0.5, 400);
+    const { sky, map } = makeSky(renderer); s.add(sky); s.environment = map; s.environmentIntensity = 0.8; this.env = map;
+    s.fog = new T.Fog('#1c2a44', rain ? 45 : 70, rain ? 180 : 230);
+    s.add(new T.HemisphereLight('#cfe0ff', '#3c5a2c', rain ? 1.3 : 1.15));
+    const sun = (this.sun = new T.DirectionalLight('#fff6e6', rain ? 2.4 : 3.1)); sun.castShadow = true;
+    const area = P.n > 9 ? 27 : 24; Object.assign(sun.shadow.camera, { left: -area, right: area, top: area, bottom: -area, near: 2, far: 100 }); // the line stretches away from the camera, so cover plenty of depth
+    sun.shadow.mapSize.setScalar(quality === 'low' ? 1024 : 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03; s.add(sun, sun.target);
+    const rim = new T.DirectionalLight('#bcd4ff', 1.1); rim.position.set(-20, 24, -30); s.add(rim);
+    this.stadium = makeStadium(P, teams[0], teams[1], quality, { rain }); s.add(this.stadium.group);
+
+    this.players = match.players.map((p, i) => {
+      const info = lineups[p.team][i % match.format], mesh = makePlayerMesh(info, kits[p.team], { detail: info.star ? 1024 : 512, lite: quality === 'low' && !info.star });
+      s.add(mesh.group);
+      return { mesh, anim: new Animator(mesh, (i * 0.37) % 1), prev: { x: p.x, z: p.z, face: p.face }, info, turbo: p.turbo ?? 1, burn: 0, fast: 0 };
+    });
+    this.ball = makeBall(); this.tee = makeTee(); s.add(this.ball, this.tee); this.prevBall = { x: match.ball.x, y: match.ball.y, z: match.ball.z };
+    this.carrier = -2; this.slip = new T.Vector3(); // slip: what is left of the jump when the ball changes hands
+    this.fx = makeFx(quality); s.add(this.fx.mesh); if (rain) { this.rain = makeRain(quality); s.add(this.rain.mesh); }
+
+    // Markers: a ring under the player you are steering with a spinning cone above, where a high ball will land,
+    // the line the defence must retire to, and the aim for a kick at goal.
+    const flat = (geo, c, o) => { const m = new T.Mesh(geo, new T.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, toneMapped: false })); m.position.y = 0.025; m.visible = false; m.renderOrder = 1; s.add(m); return m; };
+    const ring = (a, b, c) => flat(new T.RingGeometry(a, b, 40).rotateX(-Math.PI / 2), c, 0.9);
+    this.rings = match.controllers.map((_, i) => ring(0.46, 0.59, ['#ffd23c', '#4cc9ff', '#ff6bd0', '#7dff6b'][i % 4]));
+    this.tri = new T.Mesh(new T.ConeGeometry(0.16, 0.26, 4).rotateX(Math.PI), new T.MeshBasicMaterial({ color: '#ffd23c', toneMapped: false })); s.add(this.tri);
+    this.drop = ring(0.55, 0.7, '#ffffff'); this.dot = ring(0.1, 0.2, '#ffffff');
+    this.line = flat(new T.PlaneGeometry(0.16, P.width).rotateX(-Math.PI / 2), '#ffe27a', 0.42);
+    const arrow = new T.Shape([[-0.09, 0], [0.09, 0], [0.14, 0.8], [0.34, 0.8], [0, 1], [-0.34, 0.8], [-0.14, 0.8]].map(([x, y]) => new T.Vector2(x, y))); // points along +z once laid flat
+    this.arrow = flat(new T.ShapeGeometry(arrow).rotateX(Math.PI / 2), '#ffd23c', 0.85); this.arrow.material.side = T.DoubleSide;
+    this.mark = new T.Mesh(new T.ConeGeometry(0.42, 0.75, 4).rotateX(Math.PI), new T.MeshBasicMaterial({ color: '#ffd23c', toneMapped: false })); this.mark.visible = false; s.add(this.mark);
+
+    this.focus = new T.Vector3(); this.cut = -1; this.joy = 0.15; this.shake = 0; this.zoom = 1; this.tilt = 0; this.kicking = false; this.near = 1; this.hit = null; this.party = 0;
+    this.frustum = new T.Frustum(); this.sphere = new T.Sphere(new T.Vector3(), 2.4);
+    // Replay: the last REC simulation steps as drawn, written in place by record(); markers hidden while it runs.
+    const NP = match.players.length; this.rc = { i: 0, n: 0 }; this.frames = Array.from({ length: REC }, () => ({ v: new Float64Array(NP * 12), b: new Float64Array(7), ph: '', own: -1, act: new Array(NP).fill(null), buf: Array.from({ length: NP }, () => ({})) }));
+    this.replaying = false; this.rp = null; this.snap = false; this.marks = [...this.rings, this.tri, this.drop, this.dot, this.line, this.arrow, this.mark];
+  }
+
+  dir(team) { return (team === 0 ? 1 : -1) * this.m.ends; }
+
+  resize(w, h) {
+    this.cam.aspect = w / h; this.w = w; this.h = h;
+    // Show a steady width of field. Play is a line across it, which runs away from the camera, so the view is higher
+    // than a soccer one. A phone held upright gets a taller lens, not tiny players.
+    const n = this.m.pitch.n, want = (n > 9 ? 38 : n > 7 ? 33 : 28) * (Math.min(w, h) < 500 ? 0.84 : 1), // closer on a phone, so players are not tiny
+      up = clamp((this.cam.aspect - 0.45) / 0.75, 0, 1);
+    this.fov = lerp(44, 30, up); this.up = lerp(0.62, 0.52, up); this.tall = 1 - up;
+    this.dist = clamp((want * lerp(0.52, 1, up)) / 2 / (Math.tan((this.fov * Math.PI) / 360) * this.cam.aspect), 17, 62);
+    this.lens(this.fov);
+  }
+  lens(f) { if (Math.abs(this.cam.fov - f) > 0.02 || this.lensW !== this.w) { this.cam.fov = f; this.lensW = this.w; } this.cam.updateProjectionMatrix(); this.fx.scale((this.h * this.r.getPixelRatio()) / (2 * Math.tan((f * Math.PI) / 360))); }
+
+  // Remember where everything was before a simulation step, to glide between steps.
+  beforeStep() {
+    if (!this.replaying) this.record();
+    const M = this.m.players; for (let i = 0; i < M.length; i++) { const p = M[i], q = this.players[i].prev; q.x = p.x; q.z = p.z; q.face = p.face; }
+    const b = this.m.ball, q = this.prevBall; q.x = b.x; q.y = b.y; q.z = b.z;
+  }
+
+  onEvents(ev) {
+    const cheer = (j) => { this.joy = Math.max(this.joy, j); }, jolt = (s) => { this.shake = Math.max(this.shake, s); };
+    for (const e of ev) {
+      const at = this.m.players[e.on ?? e.p];
+      if (e.type === 'try') { cheer(1); jolt(0.22); this.party = this.m.rules === 'arcade' ? 3 : 0; this.colors = [this.kits[e.team].shirt, this.kits[e.team].shirt2, '#ffd23c', '#ffffff']; }
+      else if (e.type === 'goal') { if (e.good) cheer(e.kind === 'field' ? 1 : 0.8); }
+      else if (e.type === 'tackle' && e.big) { jolt(0.16); cheer(0.55); if (at) this.fx.dust(at.x, at.z, this.m.rules === 'arcade' ? 16 : 7); }
+      else if (e.type === 'post') { jolt(0.1); cheer(0.6); this.hit = { side: Math.sign(this.m.ball.x) || 1, age: 0 }; }
+      else if (e.type === 'kick') { if (e.power > 0.7) jolt(0.04); }
+      else if (e.type === 'bounce') { if (e.power > 0.35) this.fx.dust(this.m.ball.x, this.m.ball.z, 2); }
+      else if (e.type === 'linebreak' || e.type === 'intercept') cheer(0.75);
+      else if (e.type === 'break' || e.type === 'knockon' || e.type === 'heldup') cheer(0.5);
+      else if (e.type === 'fire') cheer(0.9);
+    }
+  }
+
+  // a: how far we are between the last two simulation steps, 0..1
+  draw(dt, a) {
+    if (this.replaying) return this.drawReplay(dt);
+    const m = this.m, b = m.ball, P = m.pitch, jump = m.cut !== this.cut || this.snap; this.cut = m.cut; this.snap = false;
+    const pb = this.prevBall, leap = jump || Math.abs(b.x - pb.x) + Math.abs(b.z - pb.z) > 4, bx = leap ? b.x : lerp(pb.x, b.x, a), by = leap ? b.y : lerp(pb.y, b.y, a), bz = leap ? b.z : lerp(pb.z, b.z, a);
+    this.moveCamera(dt, bx, by, bz, jump);
+    this.cam.updateMatrixWorld(); this.frustum.setFromProjectionMatrix(_M.multiplyMatrices(this.cam.projectionMatrix, this.cam.matrixWorldInverse));
+
+    const active = m.phase === 'play' || m.phase === 'ruck', withBall = b.owner >= 0 ? m.players[b.owner].team : -1, arcade = m.rules === 'arcade', flash = dt > 0;
+    for (let i = 0; i < m.players.length; i++) {
+      const p = m.players[i], v = this.players[i], q = v.prev, g = v.mesh.group;
+      const far = jump || Math.hypot(p.x - q.x, p.z - q.z) > 1.5, x = far ? p.x : lerp(q.x, p.x, a), z = far ? p.z : lerp(q.z, p.z, a), face = far ? p.face : q.face + wrap(p.face - q.face) * a;
+      g.position.set(x, 0, z); g.rotation.y = face;
+      this.sphere.center.set(x, 1, z); g.visible = !(p.bin > 0) && this.frustum.intersectsSphere(this.sphere);
+      const holds = b.owner === i; if (!g.visible && !holds) continue;
+      const sn = Math.sin(face), cs = Math.cos(face), speed = Math.hypot(p.vx, p.vz);
+      _s.speed = speed; _s.forward = p.vx * sn + p.vz * cs; _s.side = p.vx * cs - p.vz * sn; _s.lean = p.lean ?? 0; _s.act = p.act; _s.carrying = holds; _s.stamina = p.stamina; _s.left = p.left;
+      _s.guard = active && withBall >= 0 && withBall !== p.team ? 1 : 0; _s.lookAt = wrap(Math.atan2(bx - x, bz - z) - face); if (holds) _s.lookAt = 0; _s.idle = !active && !p.act && speed < 0.3;
+      if (holds && !p.act && v.anim.tuck < 0.2 && Math.abs(sn) > 0.4) v.anim.arm = sn > 0 ? -1 : 1; // carry it on the camera's side
+      v.anim.update(dt, _s);
+      if (arcade && flash) { // a streak while the turbo meter is draining (the runner and people's players only), flames for a runner whose side is on fire
+        if (p.turbo != null) { v.fast = p.turbo < v.turbo - 1e-4 && speed > 4 ? 0.12 : v.fast - dt; v.turbo = p.turbo; }
+        if (v.fast > 0 && (holds || m.steered?.[i])) { this.fx.streak(x - sn * 0.3, 0.35, z - cs * 0.3, this.kits[p.team].shirt); this.fx.streak(x - sn * 0.3, 1.05, z - cs * 0.3, '#9fd8ff'); }
+        if (holds && m.fire === p.team && active) { this.fx.flame(x - sn * 0.12, 0.35 + Math.random() * 1.1, z - cs * 0.12, 1, p.vx, p.vz); if (this.quality !== 'low') this.fx.flame(x - sn * 0.1, 0.2 + Math.random() * 0.5, z - cs * 0.1, 0.8, p.vx, p.vz); }
+      }
+    }
+    this.placeBall(dt, bx, by, bz, jump);
+    if (arcade && flash && m.fire >= 0 && active && (withBall < 0 ? b.lastTeam : withBall) === m.fire) { const q = this.ball.position; this.fx.flame(q.x, q.y, q.z, 0.75, b.owner < 0 ? b.vx : 0, b.owner < 0 ? b.vz : 0); }
+    if (this.party > 0 && flash && m.phase === 'score') { this.party -= dt; this.fx.confetti(this.focus.x, this.focus.z, this.colors, this.quality === 'low' ? 1 : 3); }
+    this.markers(dt, by);
+
+    this.joy = lerp(this.joy, m.phase === 'score' ? 1 : m.phase === 'goalkick' ? 0.2 : Math.abs(b.x) > P.length * 0.3 && m.phase === 'play' ? 0.3 : 0.12, Math.min(1, dt * 0.8));
+    if (this.hit && (this.hit.age += dt) > 2) this.hit = null;
+    this.stadium.near.visible = this.kicking; this.stadium.update(dt, this.joy, this.hit);
+    this.fx.update(dt); this.rain?.update(dt, this.kicking ? this.cam.position.x : this.focus.x, this.kicking ? this.cam.position.z : this.focus.z + 8);
+    this.r.render(this.scene, this.cam);
+  }
+
+  // Replay (SPEC 7.3). record() keeps one frame per simulation step in a preallocated slot. startReplay() plays back the
+  // last `seconds` of them at `speed`; drawReplay() reads only those frames, not the live match.
+  record() {
+    const m = this.m, rc = this.rc, F = this.frames[rc.i], M = m.players, b = m.ball, B = this.ball, v = F.v, live = m.phase === 'play' || m.phase === 'ruck', wb = b.owner >= 0 ? M[b.owner].team : -1;
+    for (let i = 0; i < M.length; i++) {
+      const p = M[i], o = i * 12, sn = Math.sin(p.face), cs = Math.cos(p.face);
+      v[o] = p.x; v[o + 1] = p.z; v[o + 2] = p.face; v[o + 3] = Math.hypot(p.vx, p.vz); v[o + 4] = p.vx * sn + p.vz * cs; v[o + 5] = p.vx * cs - p.vz * sn;
+      v[o + 6] = p.lean ?? 0; v[o + 7] = p.stamina; v[o + 8] = b.owner === i ? 1 : 0; v[o + 9] = p.bin > 0 ? 1 : 0; v[o + 10] = p.left ? 1 : 0; v[o + 11] = live && wb >= 0 && wb !== p.team ? 1 : 0;
+      F.act[i] = p.act ? copyAct(p.act, F.buf[i]) : null;
+    }
+    const q = F.b; q[0] = B.position.x; q[1] = B.position.y; q[2] = B.position.z; q[3] = B.quaternion.x; q[4] = B.quaternion.y; q[5] = B.quaternion.z; q[6] = B.quaternion.w;
+    F.ph = m.phase; F.own = b.owner; rc.i = (rc.i + 1) % REC; rc.n = Math.min(rc.n + 1, REC);
+  }
+  startReplay(seconds = 3.2, speed = 0.45) {
+    const rc = this.rc; if (rc.n < 60 || seconds <= 0) return false; // about a second is the least worth showing
+    const n = Math.min(rc.n, Math.round(seconds * 60));
+    this.rp = { w: (rc.i - n + REC) % REC, n, t: 0, speed, cut: true }; this.replaying = true; return true;
+  }
+  stopReplay() { this.replaying = false; this.snap = true; }
+  drawReplay(dt) {
+    const R = this.rp, FR = this.frames, NP = this.players.length;
+    R.t += dt * R.speed;
+    if (R.t >= R.n / 60) { this.replaying = false; this.snap = true; return this.draw(dt, 1); } // the cut back to live play
+    const pos = clamp(R.t * 60, 0, R.n - 1), i0 = Math.floor(pos), f = pos - i0, A = FR[(R.w + i0) % REC], N = FR[(R.w + Math.min(i0 + 1, R.n - 1)) % REC];
+    const va = A.v, vb = N.v, ba = A.b, bb = N.b, bx = lerp(ba[0], bb[0], f), by = lerp(ba[1], bb[1], f), bz = lerp(ba[2], bb[2], f), active = A.ph === 'play' || A.ph === 'ruck';
+    // A closer, lower camera on the ball: a cut to it at the start, then it follows.
+    const k = R.cut ? 1 : ease(6, dt), d = this.dist * 0.6, up = lerp(this.up, 0.3, 0.6); R.cut = false;
+    this.focus.x += (bx - this.focus.x) * k; this.focus.z += (bz - this.focus.z) * k; this.lens(this.fov);
+    this.cam.position.set(this.focus.x, d * Math.sin(up) + 0.8, this.focus.z + d * Math.cos(up)); this.cam.lookAt(this.focus.x, 0.9 + by * 0.4, this.focus.z); this.light(this.focus.x, this.focus.z - 6);
+    this.cam.updateMatrixWorld(); this.frustum.setFromProjectionMatrix(_M.multiplyMatrices(this.cam.projectionMatrix, this.cam.matrixWorldInverse));
+    for (let i = 0; i < NP; i++) {
+      const v = this.players[i], g = v.mesh.group, o = i * 12;
+      const x = lerp(va[o], vb[o], f), z = lerp(va[o + 1], vb[o + 1], f), face = va[o + 2] + wrap(vb[o + 2] - va[o + 2]) * f, sn = Math.sin(face);
+      g.position.set(x, 0, z); g.rotation.y = face;
+      this.sphere.center.set(x, 1, z); g.visible = !va[o + 9] && this.frustum.intersectsSphere(this.sphere);
+      const holds = va[o + 8] > 0.5; if (!g.visible && !holds) continue;
+      let act = A.act[i]; const next = N.act[i];
+      if (act && next && next.type === act.type && Math.abs(next.t - act.t) < 0.2) { act = copyAct(act, _ra); act.t = lerp(act.t, next.t, f); }
+      const speed = lerp(va[o + 3], vb[o + 3], f);
+      if (holds && !act && v.anim.tuck < 0.2 && Math.abs(sn) > 0.4) v.anim.arm = sn > 0 ? -1 : 1;
+      _s.speed = speed; _s.forward = lerp(va[o + 4], vb[o + 4], f); _s.side = lerp(va[o + 5], vb[o + 5], f); _s.lean = lerp(va[o + 6], vb[o + 6], f); _s.act = act; _s.carrying = holds;
+      _s.stamina = va[o + 7]; _s.left = !!va[o + 10]; _s.guard = va[o + 11]; _s.lookAt = holds ? 0 : wrap(Math.atan2(bx - x, bz - z) - face); _s.idle = !active && !act && speed < 0.3;
+      v.anim.update(dt * R.speed, _s); // the poses run at the replay's speed
+    }
+    const size = this.kicking ? 1 : 1.18, B = this.ball, own = f < 0.5 ? A.own : N.own;
+    B.scale.setScalar(size);
+    if (own >= 0) { const turn = this.players[own].anim.socket(_p, _d, B.lift() * size); B.aim(_d, turn, 1); B.position.copy(_p); } // in the hands, as live
+    else { const q = f < 0.5 ? ba : bb; B.position.set(bx, by, bz); B.quaternion.set(q[3], q[4], q[5], q[6]); }
+    for (const mk of this.marks) mk.visible = false;
+    this.stadium.update(dt, this.joy, this.hit); this.fx.update(dt); this.rain?.update(dt, this.focus.x, this.focus.z + 8);
+    this.r.render(this.scene, this.cam);
+  }
+
+  // The ball: in somebody's hands, on a tee, spiralling from a pass, tumbling from a kick or rolling about.
+  placeBall(dt, bx, by, bz, jump) {
+    const m = this.m, b = m.ball, B = this.ball, k = m.goalKick, speed = Math.hypot(b.vx, b.vy, b.vz), size = this.kicking ? 1 : 1.18; // a little large from afar, so the eye can follow it
+    B.scale.setScalar(size); const lift = B.lift() * size, tee = b.owner < 0 && ((m.phase === 'goalkick' && k && (k.stage === 'aim' || k.stage === 'run')) || (m.phase === 'set' && m.restart?.type === 'kickoff' && speed < 0.05));
+    if (tee) { this.tee.visible = true; this.tee.position.set(bx, 0, bz); } else if (m.phase !== 'goalkick' && !(m.phase === 'play' && this.tee.visible && Math.abs(bx - this.tee.position.x) < 12)) this.tee.visible = false;
+    if (b.owner >= 0) {
+      const v = this.players[b.owner], turn = v.anim.socket(_p, _d, lift); B.aim(_d, turn, jump || turn ? 1 : ease(20, dt));
+    } else if (tee) {
+      const d = this.dir(k && m.phase === 'goalkick' ? k.team : m.restart?.team ?? 0); _p.set(bx, TEE_H + BALL_LEN * size, bz); B.aim(_d.set(-d * 0.16, 1, 0).normalize(), 0.8, jump ? 1 : ease(14, dt)); // leaning back to the kicker
+    } else {
+      const air = by > REST + 0.12 || b.vy > 0.3, kick = b.kick || m.phase === 'goalkick';
+      if (dt > 0 && speed < 0.05 && Math.abs(b.sx) + Math.abs(b.sz) > 1) B.spin(b.sx, 0, b.sz, dt); // heeled back in a ruck or scrum
+      else if (dt > 0) B.fly(b.pass && air ? 'spiral' : kick && air && b.kick?.kind !== 'grubber' ? 'tumble' : 'roll', b.vx, b.vy, b.vz, dt, b.kick?.kind === 'bomb' ? 9 : 12);
+      if (kick && air && by > 1.5 && dt > 0) this.fx.trail(bx, by, bz);
+      _p.set(bx, by + (lift - REST) * clamp(1 - (by - REST) / 0.5, 0, 1), bz); // sit on the grass however it is turned
+    }
+    if (this.carrier !== b.owner) { this.slip.subVectors(B.position, _p); if (jump || this.carrier === -2 || this.slip.length() > 2.2) this.slip.set(0, 0, 0); this.carrier = b.owner; }
+    this.slip.multiplyScalar(Math.exp(-dt * 15)); B.position.copy(_p).add(this.slip);
+  }
+
+  // Where a high kick will come down, or null.
+  landing(by) {
+    const m = this.m, b = m.ball; if (b.owner >= 0 || by < 1.8 || m.phase !== 'play' || !b.kick || !m.pred?.length) return null;
+    for (const q of m.pred) if (q.t > 0.05 && q.y < 0.4) return q;
+    return m.pred[m.pred.length - 1];
+  }
+
+  markers(dt, by) {
+    const m = this.m, now = performance.now(), k = m.phase === 'goalkick' ? m.goalKick : null; let lead = null;
+    m.controllers.forEach((c, i) => {
+      const r = this.rings[i], p = m.players[c.player], on = p && !(p.bin > 0) && (m.phase === 'play' || m.phase === 'set' || m.phase === 'ruck' || m.phase === 'scrum');
+      r.visible = !!on; if (on) { const g = this.players[c.player].mesh.group.position; r.position.x = g.x; r.position.z = g.z; if (i === 0) lead = p; }
+    });
+    this.tri.visible = !!lead;
+    if (lead) { const g = this.players[lead.i].mesh.group.position; this.tri.position.set(g.x, lead.height / 100 + 0.42 + Math.sin(now / 260) * 0.04, g.z); this.tri.rotation.y += dt * 2; }
+    // Landing spot of a high ball
+    const s = this.landing(by); this.drop.visible = this.dot.visible = !!s;
+    if (s) { this.drop.position.set(s.x, 0.03, s.z); this.dot.position.set(s.x, 0.03, s.z); this.drop.scale.setScalar(1 + clamp(by / 14, 0, 1.4)); }
+    // Where the defence must get back to
+    this.line.visible = m.phase === 'ruck' && !!m.line; if (this.line.visible) this.line.position.x = clamp(m.line.x, -m.pitch.length / 2, m.pitch.length / 2);
+    // Kick at goal: an arrow on the grass, longer as the power fills, and a pointer hanging over the bar.
+    const aim = k && (k.stage === 'aim' || k.stage === 'run'); this.arrow.visible = this.mark.visible = !!aim;
+    if (aim) {
+      const at = this.aimAt(k, k.aim ?? 0), L = 3.2 + 4.5 * (k.power ?? 0); this.arrow.position.set(k.x + at.ux * 0.45, 0.03, k.z + at.uz * 0.45); this.arrow.rotation.y = Math.atan2(at.ux, at.uz); this.arrow.scale.set(1, 1, L);
+      this.arrow.material.color.setHSL(0.13 - 0.12 * clamp((k.power ?? 0) * 1.4 - 0.4, 0, 1), 1, 0.6);
+      const s = clamp(at.d / 34, 0.4, 1.5); this.mark.position.set(at.x, m.pitch.barH + 2.1 * s + Math.sin(now / 240) * 0.12, at.z); this.mark.scale.setScalar(s); this.mark.rotation.y += dt * 2;
+    }
+  }
+
+  // The direction of a goal kick for aim -1..1 (as the kicker sees it, + is to his right), and where that crosses the try line.
+  aimAt(k, aim) {
+    const X = (this.dir(k.team) * this.m.pitch.length) / 2, an = Math.atan2(-k.z, X - k.x) + aim * AIM_ANGLE, o = _aim; o.ux = Math.cos(an); o.uz = Math.sin(an);
+    o.d = Math.min(90, Math.abs((X - k.x) / (o.ux || 1e-3))); o.x = k.x + o.ux * o.d; o.z = k.z + o.uz * o.d; return o;
+  }
+
+  moveCamera(dt, bx, by, bz, jump) {
+    const m = this.m, P = m.pitch, b = m.ball, k = m.phase === 'goalkick' ? m.goalKick : null, n = performance.now(), sx = Math.sin(n * 0.05), sy = Math.cos(n * 0.061);
+    this.shake *= Math.exp(-dt * 7); if (!!k !== this.kicking) { this.kicking = !!k; jump = true; this.fly = 0; }
+    if (k) return this.kickCamera(k, dt, bx, by, bz, jump, sx, sy);
+    this.lens(this.fov);
+    let tx = bx + clamp(b.vx * 0.2, -3, 3), tz = bz * 0.7, near = 1, low = 0; const s = this.landing(by);
+    if (s) { tx = lerp(bx, s.x, 0.45); tz = lerp(bz, s.z, 0.45) * 0.8; } // a high kick: show who is under it
+    if (m.phase === 'score') {
+      let h = null; for (let i = m.scorers.length - 1; i >= 0 && !h; i--) if (m.scorers[i].kind === 'try') h = m.scorers[i];
+      const p = h && m.players[h.by]; if (p && m.phaseT > 0.9) { tx = p.x; tz = p.z; near = lerp(0.36, 0.22, this.tall); low = 1; }
+    } else if (m.phase === 'full' || m.phase === 'half') near = 0.85;
+    const half = this.dist * Math.tan((this.cam.fov * Math.PI) / 360) * this.cam.aspect, lim = Math.max(0, P.length / 2 + P.inGoal + 2 - half * 0.95);
+    if (near === 1) { tx = clamp(tx, -lim, lim); tz = clamp(tz, -P.width / 2 + 9, P.width / 2 - 6); }
+    const f = jump ? 1 : ease(near < 0.6 ? 3 : 4.2, dt), slow = jump ? 1 : ease(2.2, dt);
+    this.focus.x += (tx - this.focus.x) * f; this.focus.z += (tz - this.focus.z) * f; this.zoom += (near - this.zoom) * slow; this.tilt += (low - this.tilt) * slow;
+    const d = this.dist * this.zoom, up = lerp(this.up, 0.3, this.tilt);
+    this.cam.position.set(this.focus.x * 0.95 + sx * this.shake, d * Math.sin(up) + 0.8 + sy * this.shake, this.focus.z + d * Math.cos(up));
+    this.cam.lookAt(this.focus.x, 0.7 + this.tilt * 0.35, this.focus.z); this.light(this.focus.x, this.focus.z - lerp(9, 1, this.tilt));
+  }
+  light(x, z) { this.sun.position.set(x + 13, 30, z + 16); this.sun.target.position.set(x, 0, z); }
+
+  // Behind the kicker, looking at the posts; as the ball flies the picture tightens on it.
+  kickCamera(k, dt, bx, by, bz, jump, sx, sy) {
+    const at = this.aimAt(k, 0), ux = at.ux, uz = at.uz, d = at.d, flying = k.stage === 'fly' || k.stage === 'done'; this.fly += ((flying ? 1 : 0) - this.fly) * (jump ? 1 : ease(1.6, dt));
+    const off = this.m.players[k.taker]?.left ? -1 : 1, back = lerp(8.2, 9.5, this.tall) - this.fly * 2.5, side = 1.25 * off * (1 - this.tall * 0.95); // over the shoulder away from his run-up
+    this.cam.position.set(k.x - ux * back - uz * side + sx * this.shake, 2.55 + this.fly * 0.7 + sy * this.shake, k.z - uz * back + ux * side);
+    // Aim between the tee and the bar, then lean towards the ball in flight.
+    const D = Math.min(d, 34), aimY = lerp(1.2, this.m.pitch.barH + 0.3, clamp(D / 34, 0.35, 1)) + this.tall * 0.6; _d.set(k.x + ux * D, aimY, k.z + uz * D);
+    if (this.fly > 0.01) _d.lerp(_p.set(lerp(bx, at.x, 0.55), Math.max(1.5, lerp(by, 4, 0.5)), lerp(bz, 0, 0.55)), this.fly * 0.7);
+    if (jump || !this.eye) this.eye = _d.clone(); else this.eye.lerp(_d, ease(5, dt));
+    this.lens(lerp(lerp(38, 62, this.tall), lerp(clamp(700 / (d + 12), 15, 38), 40, this.tall), this.fly)); this.cam.lookAt(this.eye); this.focus.set(k.x, 0, k.z);
+    this.light(k.x + ux * 9, k.z + uz * 9);
+  }
+
+  dispose() { this.players.forEach((p) => p.mesh.dispose()); this.ball.dispose(); this.fx.dispose(); this.rain?.dispose(); this.stadium.dispose(); this.env.dispose(); this.sun.shadow.dispose?.(); this.scene.clear(); }
+}
+const _p = new T.Vector3(), _d = new T.Vector3(), _M = new T.Matrix4(), _s = {}, _aim = { ux: 1, uz: 0, x: 0, z: 0, d: 0 }, _ra = {};
