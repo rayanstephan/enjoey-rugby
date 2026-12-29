@@ -15,14 +15,14 @@ export const GRIP_HEAD = 'uniform vec4 grasp[2]; uniform mat4 handIn[2], handOut
 export const GRIP_VERTEX = `
   if (abs(mood0.w) > 0.5) {
     int side = mood0.w > 0.0 ? 0 : 1; float sx = side == 0 ? 1.0 : -1.0; vec3 hp = (handIn[side] * vec4(transformed, 1.0)).xyz, hn = mat3(handIn[side]) * objectNormal; hp.x *= sx; hn.x *= sx;
-    float cd = length(hp.xy - vec2(${CX}, ${CY})), th = smoothstep(0.099, 0.086, cd) * smoothstep(-0.002, 0.012, hp.z) * smoothstep(-0.01, -0.03, hp.y), along = smoothstep(0.0, 0.025, dot(hp - vec3(${ROOT.x}, ${ROOT.y}, ${ROOT.z}), vec3(${OLD.x.toFixed(5)}, ${OLD.y.toFixed(5)}, ${OLD.z.toFixed(5)})));
+    float cd = length(hp.xy - vec2(${CX}, ${CY})), th = smoothstep(0.107, 0.080, cd) * smoothstep(-0.004, 0.018, hp.z) * smoothstep(-0.008, -0.05, hp.y), along = smoothstep(0.0, 0.025, dot(hp - vec3(${ROOT.x}, ${ROOT.y}, ${ROOT.z}), vec3(${OLD.x.toFixed(5)}, ${OLD.y.toFixed(5)}, ${OLD.z.toFixed(5)})));
     if (th > 0.0) { vec4 q = normalize(mix(vec4(0.0, 0.0, 0.0, 1.0), vec4(${[SWING.x, SWING.y, SWING.z, SWING.w].map((v) => v.toFixed(6)).join(', ')}), th * along * grasp[side].y)); vec3 o = hp - vec3(${ROOT.x}, ${ROOT.y}, ${ROOT.z}); hp += 2.0 * cross(q.xyz, cross(q.xyz, o) + q.w * o); hn += 2.0 * cross(q.xyz, cross(q.xyz, hn) + q.w * hn); }
     float a0 = atan(${CY} - hp.y, hp.x - (${CX})); if (a0 > 0.0 && th < 1.0) { float R = 1.0 / max(grasp[side].x, 0.5) + ${(MID - 0.095).toFixed(4)}, a1 = a0 * ${MID} / R, r = cd - ${MID} + R; vec2 to = vec2(${CX} + ${MID} - R + r * cos(a1), ${CY} - r * sin(a1)); hp.xy = mix(to, hp.xy, th); float t = (a0 - a1) * (1.0 - th), c = cos(t), s = sin(t); hn.xy = vec2(hn.x * c - hn.y * s, hn.x * s + hn.y * c); }
     hp.x *= sx; hn.x *= sx; transformed = (handOut[side] * vec4(hp, 1.0)).xyz; objectNormal = mat3(handOut[side]) * hn;
   }`;
 // The same sums for one corner, for tools that measure how well a hand fits.
 export function bent(p, sx, curl, thumb, out = V(0, 0, 0)) {
-  const hp = out.copy(p); hp.x *= sx; const ss = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, cd = Math.hypot(hp.x - CX, hp.y - CY), th = ss(0.099, 0.086, cd) * ss(-0.002, 0.012, hp.z) * ss(-0.01, -0.03, hp.y), o = hp.clone().sub(ROOT), along = ss(0, 0.025, o.dot(OLD));
+  const hp = out.copy(p); hp.x *= sx; const ss = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, cd = Math.hypot(hp.x - CX, hp.y - CY), th = ss(0.107, 0.080, cd) * ss(-0.004, 0.018, hp.z) * ss(-0.008, -0.05, hp.y), o = hp.clone().sub(ROOT), along = ss(0, 0.025, o.dot(OLD));
   if (th > 0) { const k = th * along * thumb, q = new T.Quaternion(SWING.x * k, SWING.y * k, SWING.z * k, 1 + (SWING.w - 1) * k).normalize(); hp.copy(o.applyQuaternion(q)).add(ROOT); }
   const a0 = atan2(CY - hp.y, hp.x - CX); if (a0 > 0 && th < 1) { const R = 1 / max(curl, 0.5) + MID - 0.095, a1 = (a0 * MID) / R, r = cd - MID + R, x = CX + MID - R + r * cos(a1), y = CY - r * sin(a1); hp.x = x + (hp.x - x) * th; hp.y = y + (hp.y - y) * th; } hp.x *= sx; return hp;
 }

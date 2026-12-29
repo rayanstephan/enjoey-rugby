@@ -113,10 +113,25 @@ function paintEyes(g, box, look) {
 }
 
 const SPONSORS = ['EnJoey', 'PLAYFAIR', 'KICKA', 'Tryline', 'BOOMBOX', 'Sixagain', 'Oztackle'];
-export function paintAtlas(canvas, info, kit, look) {
+function frontPrint(g, at, kit, info, ink) {
+      const id = String(info.team ?? kit.shirt), pick = SPONSORS[[...id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % SPONSORS.length], light = kit.pattern === 'plain' ? ink : lum(ink) > 0.5 ? ink : ink;
+      const badge = (bx, by, r, a, b, t) => { g.fillStyle = b; g.beginPath(); g.moveTo(bx - r * 1.12, by - r * 1.12); g.lineTo(bx + r * 1.12, by - r * 1.12); g.lineTo(bx + r * 1.12, by + r * 0.35); g.quadraticCurveTo(bx, by + r * 2.1, bx - r * 1.12, by + r * 0.35); g.fill(); g.fillStyle = a; g.beginPath(); g.moveTo(bx - r * 0.9, by - r * 0.9); g.lineTo(bx + r * 0.9, by - r * 0.9); g.lineTo(bx + r * 0.9, by + r * 0.3); g.quadraticCurveTo(bx, by + r * 1.7, bx - r * 0.9, by + r * 0.3); g.fill(); g.fillStyle = Math.abs(lum(a) - lum(b)) > 0.3 ? b : lum(a) > 0.5 ? '#10182c' : '#ffffff'; g.font = `900 ${r * 1.05}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, bx, by, r * 1.6); };
+      const [bw, by, r] = at.badge, cx = at.cx, other = kit.shirt2 !== ink ? kit.shirt2 : kit.shorts; badge(cx + bw, by, r, lum(other) > 0.5 === lum(ink) > 0.5 ? kit.shorts : other, ink === kit.shirt ? '#ffffff' : ink, (id.match(/[a-z]/i)?.[0] ?? 'J').toUpperCase()); badge(cx - bw, by, r * 0.85, '#14264f', '#f2c230', 'EJ');
+      let size = at.text[1]; g.font = `900 italic ${size}px ${FONT}`; const wide = g.measureText(pick).width; if (wide > at.text[2]) size *= at.text[2] / wide; g.font = `900 italic ${size}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; const ty = at.text[0];
+const plate = kit.pattern === 'hoops' || kit.pattern === 'stripes' || kit.pattern === 'sash' || kit.pattern === 'half'; g.lineJoin = 'round'; if (plate) { g.lineWidth = size * 0.3; g.strokeStyle = lum(ink) > 0.5 ? 'rgba(14,18,30,.95)' : 'rgba(255,255,255,.95)'; g.strokeText(pick, cx, ty); } g.fillStyle = kit.pattern === 'band' && Math.abs(lum(kit.shirt2) - lum(ink)) < 0.25 ? (lum(kit.shirt2) > 0.5 ? '#10182c' : '#ffffff') : ink; g.fillText(pick, cx, ty);
+}
+// The same print on a picture of its own, laid flat on the chest: 36 cm across and high (skin.js, FINE).
+export function paintChest(canvas, info, kit) {
+  const S = canvas.width, g = canvas.getContext('2d'), m = S / 0.36; g.clearRect(0, 0, S, S); const Y = (y) => (1.4 - y) * m, vee = kit.pattern === 'vee'; frontPrint(g, { cx: S / 2, badge: [0.074 * m, Y(vee ? 1.345 : 1.325), 0.0185 * m], text: [Y(kit.pattern === 'band' ? 1.165 : vee ? 1.279 : 1.243), 0.05 * m, (vee ? 0.17 : 0.235) * m] }, kit, info, kit.number);
+  // The small print every league shirt has: the maker's mark under the collar and a second name below the first.
+  const ink = kit.number, small = (t, x, y, size, wide) => { g.font = `800 ${size * m}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = ink; g.fillText(t, S / 2 + x * m, Y(y), wide * m); };
+  g.strokeStyle = g.fillStyle = ink; g.lineWidth = 0.0016 * m; g.beginPath(); g.arc(S / 2, Y(1.346), 0.0055 * m, Math.PI, 0); g.closePath(); g.fill(); g.beginPath(); g.moveTo(S / 2 - 0.009 * m, Y(1.3435)); g.lineTo(S / 2 + 0.009 * m, Y(1.3435)); g.stroke(); small('SUNDOWN', 0, 1.333, 0.0085, 0.05); if (!vee && kit.pattern !== 'band' && kit.pattern !== 'hoops') small('proudly local', 0, 1.205, 0.016, 0.12);
+}
+export function paintAtlas(canvas, info, kit, look) { // canvas.chest: the print goes on a picture of its own
   const S = canvas.width, g = canvas.getContext('2d'), box = (k) => UV[k].map((v) => v * S);
   g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.fillStyle = look.skin; g.fillRect(0, 0, S, S);
   paintSkin(g, box, look); paintFace(g, box, look);
+  if (canvas.chest) { const [x, y, w, h] = box('limbs'), d = g.getImageData(x + w * 0.45, y, w * 0.25, h).data, c = [0, 0, 0]; for (let i = 0; i < d.length; i += 4) for (let j = 0; j < 3; j++) c[j] += d[i + j]; canvas.flesh = c.map((v) => v / (d.length / 4)); }
 
   const trim = canvas.trim = kit.sleeves !== kit.shirt ? kit.sleeves : kit.shirt2 !== kit.shirt ? kit.shirt2 : mix(kit.shirt, lum(kit.shirt) > 0.5 ? '#000000' : '#ffffff', 0.22);
   // --- Shirt: a front and a back panel, shoulders at the top. The back is laid out as seen from inside, so its text is drawn mirrored.
@@ -126,7 +141,6 @@ export function paintAtlas(canvas, info, kit, look) {
     pattern(g, x, y, w, h, kit.pattern === 'hoops' ? { ...kit, pattern: 'plain' } : kit, 5); // hoops go by the place on the body: skin.js
     if (kit.pattern === 'half') { g.fillStyle = kit.shirt2; g.fillRect(side === 'front' ? cx : x, y, w / 2, h); }
     if (kit.pattern === 'sash') { g.strokeStyle = kit.shirt2; g.lineWidth = w * 0.17; g.beginPath(); const f = side === 'front' ? 1 : -1; g.moveTo(cx - f * w * 0.36, y); g.lineTo(cx + f * w * 0.36, y + h); g.stroke(); }
-    if (kit.pattern === 'band' && side === 'front') { g.fillStyle = kit.shirt2; g.fillRect(x, y + h * 0.36, w, h * 0.17); }
     const plain = kit.pattern === 'plain' || kit.pattern === 'vee'; // fine shadow stripes in the weave
     if (plain) { g.fillStyle = lum(kit.shirt) > 0.5 ? 'rgba(0,0,0,.022)' : 'rgba(255,255,255,.03)'; for (let i = 0; i < 14; i++) g.fillRect(x + (i * w) / 14, y, w / 28, h); }
     // No piping down the sides: the cloth there is stretched wide, and a thin line turns into a patch.
@@ -137,11 +151,7 @@ export function paintAtlas(canvas, info, kit, look) {
       text(info.shirt, cx, y + h * 0.2, size, 1.15); text(String(info.n), cx, y + h * 0.4, h * 0.26, 1.1);
     } else {
       // A league shirt: two badges high on the chest and a sponsor right across it, no number. All names are made up.
-      const id = String(info.team ?? kit.shirt), pick = SPONSORS[[...id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % SPONSORS.length], light = kit.pattern === 'plain' ? ink : lum(ink) > 0.5 ? ink : ink;
-      const badge = (bx, by, r, a, b, t) => { g.fillStyle = b; g.beginPath(); g.moveTo(bx - r * 1.12, by - r * 1.12); g.lineTo(bx + r * 1.12, by - r * 1.12); g.lineTo(bx + r * 1.12, by + r * 0.35); g.quadraticCurveTo(bx, by + r * 2.1, bx - r * 1.12, by + r * 0.35); g.fill(); g.fillStyle = a; g.beginPath(); g.moveTo(bx - r * 0.9, by - r * 0.9); g.lineTo(bx + r * 0.9, by - r * 0.9); g.lineTo(bx + r * 0.9, by + r * 0.3); g.quadraticCurveTo(bx, by + r * 1.7, bx - r * 0.9, by + r * 0.3); g.fill(); g.fillStyle = Math.abs(lum(a) - lum(b)) > 0.3 ? b : lum(a) > 0.5 ? '#10182c' : '#ffffff'; g.font = `900 ${r * 1.05}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, bx, by, r * 1.6); };
-      const r = w * 0.036, by = y + h * 0.245, other = kit.shirt2 !== ink ? kit.shirt2 : kit.shorts; badge(cx + w * 0.135, by, r, lum(other) > 0.5 === lum(ink) > 0.5 ? kit.shorts : other, ink === kit.shirt ? '#ffffff' : ink, (id.match(/[a-z]/i)?.[0] ?? 'J').toUpperCase()); badge(cx - w * 0.135, by, r * 0.85, '#14264f', '#f2c230', 'EJ');
-      const size = Math.min(h * 0.075, (w * 0.42) / (pick.length * 0.56)); g.font = `900 italic ${size}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; const ty = y + h * (kit.pattern === 'band' ? 0.445 : 0.36);
-      const plate = kit.pattern === 'hoops' || kit.pattern === 'stripes' || kit.pattern === 'sash' || kit.pattern === 'half'; g.lineJoin = 'round'; if (plate) { g.lineWidth = size * 0.3; g.strokeStyle = lum(ink) > 0.5 ? 'rgba(14,18,30,.95)' : 'rgba(255,255,255,.95)'; g.strokeText(pick, cx, ty); } g.fillStyle = kit.pattern === 'band' && Math.abs(lum(kit.shirt2) - lum(ink)) < 0.25 ? (lum(kit.shirt2) > 0.5 ? '#10182c' : '#ffffff') : ink; g.fillText(pick, cx, ty);
+      if (!canvas.chest) frontPrint(g, { cx, badge: [w * 0.135, y + h * 0.245, w * 0.036], text: [y + h * (kit.pattern === 'band' ? 0.445 : 0.36), h * 0.07, w * 0.35] }, kit, info, ink);
     }
     // No band along the hem either: below the arms the cloth is stretched as well.
     g.restore();

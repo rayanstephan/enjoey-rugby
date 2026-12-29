@@ -30,9 +30,17 @@ function leather() {
   const t = new T.CanvasTexture(c); t.anisotropy = 4; t.wrapS = T.RepeatWrapping; return t;
 }
 
-export function makeBall() {
-  const pts = []; for (let i = 0; i <= 18; i++) { const a = (i / 18) * Math.PI - Math.PI / 2, y = Math.sin(a); pts.push(new T.Vector2(Math.max(1e-4, BALL_RAD * Math.pow(Math.max(0, 1 - y * y), 0.6)), y * BALL_LEN)); }
-  const m = new T.Mesh(new T.LatheGeometry(pts, 24), new T.MeshStandardMaterial({ map: skin(), bumpMap: leather(), bumpScale: 1.1, roughness: 0.66, envMapIntensity: 0.6 })); m.castShadow = true;
+// fine: the ball in the star's hands, which goes dark where fingers are close to it (m.touch: places in the frame of the ball).
+export function makeBall({ fine = false } = {}) {
+  const pts = [], RINGS = fine ? 40 : 18; for (let i = 0; i <= RINGS; i++) { const a = (i / RINGS) * Math.PI - Math.PI / 2, y = Math.sin(a); pts.push(new T.Vector2(Math.max(1e-4, BALL_RAD * Math.pow(Math.max(0, 1 - y * y), 0.6)), y * BALL_LEN)); }
+  const m = new T.Mesh(new T.LatheGeometry(pts, fine ? 64 : 24), new T.MeshStandardMaterial({ map: skin(), bumpMap: leather(), bumpScale: 1.1, roughness: 0.66, envMapIntensity: 0.6 })); m.castShadow = true;
+  if (fine) {
+    const near = { value: Array.from({ length: 40 }, () => new T.Vector4(9, 9, 9, 0.02)) }; m.touch = near.value;
+    m.material.onBeforeCompile = (s) => { s.uniforms.near = near; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt; uniform vec4 near[40];').replace('#include <aomap_fragment>', `
+        float open = 1.0; for (int i = 0; i < 40; i++) { float d = distance(vAt, near[i].xyz); open *= 1.0 - 0.34 * smoothstep(0.034, 0.008, d); } reflectedLight.indirectDiffuse *= open; reflectedLight.indirectSpecular *= open; reflectedLight.directDiffuse *= mix(1.0, open, 0.75);`); };
+    m.material.customProgramCacheKey = () => 'ball-fine';
+  }
   const axis = () => _l.set(0, 1, 0).applyQuaternion(m.quaternion);
   // Swing the long axis part of the way towards direction w.
   const swing = (w, k) => { axis(); if (_l.dot(w) < 0) w.negate(); _q.setFromUnitVectors(_l, w); _r.identity().slerp(_q, k); m.quaternion.premultiply(_r); };

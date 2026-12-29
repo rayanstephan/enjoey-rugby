@@ -6,10 +6,11 @@
 import { data } from './data.js';
 import * as T from '../../vendor/three.js';
 import { loadLogo, logoNow } from './logos.js';
-import { paintAtlas, loadPaint } from './atlas.js';
+import { paintAtlas, paintChest, loadPaint } from './atlas.js';
 import { makeTeeth, moodAttributes, MOODS } from './moods.js';
 import { playerMaterial } from './skin.js';
 import { makeHair } from './hair.js';
+import { digits, finer } from './fine.js';
 import { makeLook, shapeFace, shapeScalp, STYLES } from './looks.js';
 
 const asset = (f) => new URL('../../assets/' + f, import.meta.url);
@@ -229,18 +230,20 @@ function roundSkull(g, point = g.point) {
 }
 
 // info: a player from data/teams.js. detail: texture size; 1024 and up also uses the close-up model.
-export function makePlayerMesh(info, kit, { keeper = false, detail = 512, shadow = true } = {}) {
+const smooth = (g, inv) => digits(finer(finer(g, (x, y, z, hand) => (hand ? 0.0045 : 0.013)), (x, y, z, hand) => (hand ? 0.0045 : 0.03)), HANDS.map((h) => inv[h])); // fine: the star in close-up
+export function makePlayerMesh(info, kit, { keeper = false, detail = 512, shadow = true, fine = false } = {}) {
   const look = { ...finishLook(info.look, info.id ?? info.name), keeper }, who = look.young ? 'child' : 'adult', R = RIGS[who], mix = faceMix(info), geo = [], hair = [];
   const bones = {}, list = [];
   for (const n of D.bones) { const b = new T.Bone(), par = D[who][n][0]; b.name = n; b.position.copy(R.off[n]); bones[n] = b; list.push(b); if (par) bones[par].add(b); }
   const canvas = document.createElement('canvas'); canvas.width = canvas.height = detail;
   const map = new T.CanvasTexture(canvas); map.colorSpace = T.SRGBColorSpace; map.anisotropy = 4;
-  const { mat, mood, heat, dye } = playerMaterial(map, { keeper, young: look.young, seed: hash(info.id ?? info.name, 9) });
+  const { mat, mood, heat, dye } = playerMaterial(map, { keeper, fine, young: look.young, seed: hash(info.id ?? info.name, 9) });
+  if (fine) { const c = (canvas.chest = document.createElement('canvas')); c.width = c.height = 1024; const t = (dye.chest.value = new T.CanvasTexture(c)); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; t.premultiplyAlpha = true; }
   const mesh = new T.SkinnedMesh(undefined, mat); mesh.add(bones.hips); const group = new T.Group(), root = new T.Group(); root.add(mesh); group.add(root);
 
   let worn, gone = false;
   const level = (i) => {
-    mesh.geometry = geo[i] ??= geometry(i, look, mix);
+    mesh.geometry = geo[i] ??= fine ? smooth(geometry(i, look, mix), R.inv) : geometry(i, look, mix);
     if (hair[i] === undefined) {
       const S = look.young ? D.own : D.scalp, p = shape(S, look, mix, -1), nor = smoothNormals(p, S.index), o = R.at.head; for (let k = 0; k < p.length; k += 3) { p[k] -= o.x; p[k + 1] -= o.y; p[k + 2] -= o.z; }
       const scalp = { pos: p, nor, grow: Array.from(S.grow, (v) => v / 255), index: S.index }, seed = 1 + hash(info.id ?? info.name, 5) * 1e6, near = i === 0; let list;
@@ -257,8 +260,8 @@ export function makePlayerMesh(info, kit, { keeper = false, detail = 512, shadow
   mesh.castShadow = shadow; mesh.receiveShadow = shadow; mesh.frustumCulled = false;
   const k = info.height / (look.young ? 160 : 180); root.scale.setScalar(k);
   const setKit = (kk) => {
-    worn = kk; { const c = new T.Color(kk.sleeves); dye.sleeve.value.set(c.r, c.g, c.b, kk.pattern === 'hoops' ? 0 : 1); c.set(kk.shirt2 ?? kk.shirt); dye.vee.value.set(c.r, c.g, c.b, kk.pattern === 'vee' ? 1 : 0); dye.hoop.value.set(c.r, c.g, c.b, kk.pattern === 'hoops' ? 1 : 0); c.set(kk.shirt); dye.base.value.set(c.r, c.g, c.b); }
-    paintAtlas(canvas, info, kk, look); { const c = new T.Color(canvas.trim); dye.trim.value.set(c.r, c.g, c.b); } map.needsUpdate = true;
+    worn = kk; { const c = new T.Color(kk.sleeves); dye.sleeve.value.set(c.r, c.g, c.b, kk.pattern === 'hoops' ? 0 : 1); c.set(kk.shirt2 ?? kk.shirt); dye.vee.value.set(c.r, c.g, c.b, kk.pattern === 'vee' ? 1 : 0); dye.hoop.value.set(c.r, c.g, c.b, kk.pattern === 'hoops' ? 1 : 0); dye.gird.value.set(c.r, c.g, c.b, kk.pattern === 'band' ? 1 : 0); c.set(kk.shirt); dye.base.value.set(c.r, c.g, c.b); }
+    paintAtlas(canvas, info, kk, look); { const c = new T.Color(canvas.trim); dye.trim.value.set(c.r, c.g, c.b); if (fine) { paintChest(canvas.chest, info, kk); dye.chest.value.needsUpdate = true; c.setRGB(...canvas.flesh.map((v) => v / 255), T.SRGBColorSpace); dye.flesh.value.set(c.r, c.g, c.b); } } map.needsUpdate = true;
     if (kk.club && !logoNow(kk.club)) loadLogo(kk.club).then((l) => { if (l && worn === kk && !gone) { paintAtlas(canvas, info, kk, look); map.needsUpdate = true; } }); // the logo arrived late
   };
   const sharp = (px) => { if (canvas.width === px) return; canvas.width = canvas.height = px; map.dispose(); setKit(worn); }; // a finer picture of the face for close-ups
@@ -268,5 +271,5 @@ export function makePlayerMesh(info, kit, { keeper = false, detail = 512, shadow
   HANDS.forEach((h, q) => { dye.handIn.value[q].copy(R.inv[h]); dye.handOut.value[q].copy(R.inv[h]).invert(); });
   setKit(kit);
   return { group, grasp: { L: dye.grasp.value[0], R: dye.grasp.value[1] }, root, mesh, bones, mood, heat, scale: info.height / 180, size: k, dims: R.dims, setKit, closeUp(on, fine = true) { level(on ? 0 : home); if (home && fine) sharp(on ? 1024 : detail); },
-    dispose() { gone = true; map.dispose(); mat.dispose(); mesh.skeleton.dispose(); geo.forEach((g) => g?.dispose()); hair.forEach((g) => g?.children.forEach((h) => { h.geometry.dispose(); if (!h.userData.keep) h.material.dispose(); })); group.removeFromParent(); } };
+    dispose() { gone = true; map.dispose(); dye.chest?.value.dispose(); mat.dispose(); mesh.skeleton.dispose(); geo.forEach((g) => g?.dispose()); hair.forEach((g) => g?.children.forEach((h) => { h.geometry.dispose(); if (!h.userData.keep) h.material.dispose(); })); group.removeFromParent(); } };
 }

@@ -9,27 +9,29 @@ import { makeBall } from './ball.js';
 import { Film } from './film.js';
 
 const { sin, cos, max, min, exp, tan, PI } = Math, CALM = matchMedia('(prefers-reduced-motion: reduce)');
-const loadStar = () => Promise.all([import('../star/body.js'), import('../star/anim.js'), import('../star/skills.js'), import('../star/look.js'), import('../star/looks.js'), import('../star/players.js')]).then(async ([body, anim, skills, look, looks, players]) => { await look.faceReady; return { make: body.makePlayerMesh, Animator: anim.Animator, Skills: skills.Skills, starLook: players.starLook, looks }; });
+const loadStar = () => Promise.all([import('../star/body.js'), import('../star/anim.js'), import('../star/skills.js'), import('../star/look.js'), import('../star/looks.js'), import('../star/players.js'), import('../star/fine.js')]).then(async ([body, anim, skills, look, looks, players, fine]) => { await look.faceReady; return { make: body.makePlayerMesh, Animator: anim.Animator, Skills: skills.Skills, starLook: players.starLook, looks, touches: fine.touches }; });
 
 export class Showroom {
   constructor(renderer) {
     this.r = renderer; this.scene = new T.Scene(); this.cam = new T.PerspectiveCamera(26, 1, 0.1, 400); this.scene.background = new T.Color('#0a1122');
-    const { map } = makeSky(renderer); this.scene.environment = map; this.scene.environmentIntensity = 0.45; this.env = map;
-    const key = (this.key = new T.DirectionalLight('#fff0da', 4.0)); key.castShadow = true; key.shadow.mapSize.setScalar(1024); Object.assign(key.shadow.camera, { left: -2, right: 2, top: 2.6, bottom: -1.4 }); key.shadow.bias = -0.0008; key.shadow.normalBias = 0.02; key.position.set(3.9, 4.1, 1.9);
-    const rim = new T.DirectionalLight('#e6eeff', 1.9), rim2 = new T.DirectionalLight('#bcd2ff', 1.1); rim.position.set(-4, 1.9, -1.2); rim2.position.set(-0.3, 1.8, -4); this.scene.add(key, rim, rim2, new T.HemisphereLight('#c8dcff', '#33502a', 0.5));
+    const { map } = makeSky(renderer); this.scene.environment = map; this.scene.environmentIntensity = 0.34; this.env = map;
+    const key = (this.key = new T.DirectionalLight('#fff0da', 4.6)); key.castShadow = true; key.shadow.mapSize.setScalar(2048); Object.assign(key.shadow.camera, { left: -1.5, right: 1.5, top: 1.9, bottom: -1.5 }); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.008; key.shadow.radius = 2.5; key.position.set(3.9, 4.1, 1.9);
+    const rim = new T.DirectionalLight('#e6eeff', 1.9), rim2 = new T.DirectionalLight('#bcd2ff', 1.1); rim.position.set(-4, 1.9, -1.2); rim2.position.set(-0.3, 1.8, -4); this.scene.add(key, rim, rim2, new T.HemisphereLight('#c8dcff', '#3f5a30', 0.38));
     this.path = { value: new T.Vector2() }; this.far = { value: 5 }; this.backdrop = null; this.ground();
-    this.ball = makeBall(); this.ball.visible = false; this.scene.add(this.ball);
+    this.ball = makeBall({ fine: true }); this.ball.visible = false; this.scene.add(this.ball);
     this.turn = 0; this.spin = 0; this.close = 0; this.closeNow = 0; this.shift = 0.22; this.play = true; this.slide = 0;
     this.film = new Film(renderer); this.pace = { n: 0, t: 0 }; // the same television picture as in a match, while the device keeps up
     this.star = null; loadStar().then((s) => { this.star = s; if (this.want) this.show(...this.want); }).catch((e) => { console.warn('The close-up body did not load', e); this.star = false; if (this.want) this.show(...this.want); });
   }
   // The stadium out of focus behind him, and real grass that runs under his boots.
   async ground() {
-    const [back, grass] = await Promise.all([picture('backdrop.jpg'), picture('grass.jpg', true, true)]); back.wrapS = T.MirroredRepeatWrapping; this.backdrop = back;
-    const wall = new T.MeshBasicMaterial({ map: back, toneMapped: false, depthWrite: false });
+    const [back, grass] = await Promise.all([picture('arena.jpg'), picture('grass.jpg', true, true)]); back.wrapS = T.RepeatWrapping; this.backdrop = back;
+    // The game's own stadium seen all the way round from the field, out of focus (tools/arena): on the inside of a drum about him, so no part comes twice.
+    const R = 70, LOW = -0.2, TOP = 0.56, drum = new T.CylinderGeometry(R, R, (TOP - LOW) * R, 96, 1, true).translate(0, ((TOP + LOW) / 2) * R, 0), P = drum.attributes.position, uv = drum.attributes.uv; for (let i = 0; i < P.count; i++) uv.setX(i, 1 - uv.getX(i));
+    const wall = new T.MeshBasicMaterial({ map: back, toneMapped: false, depthWrite: false, side: T.BackSide });
     wall.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
-        float lamp = smoothstep(0.62, 0.95, min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b))); diffuseColor.rgb *= mix(vec3(0.34, 0.39, 0.52), vec3(1.25), lamp);`); };
-    this.back = new T.Mesh(new T.PlaneGeometry(1, 1), wall); this.back.renderOrder = -1; this.scene.add(this.back);
+        float lamp = smoothstep(0.62, 0.95, min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b))); diffuseColor.rgb *= mix(vec3(0.80, 0.82, 0.88), vec3(3.2), lamp);`); };
+    this.back = new T.Mesh(drum, wall); this.back.renderOrder = -1; this.back.frustumCulled = false; this.scene.add(this.back);
     const turf = new T.MeshStandardMaterial({ roughness: 1, transparent: true, envMapIntensity: 0.15 }), { path, far } = this;
     turf.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, { blades: { value: grass }, path, far });
@@ -39,7 +41,7 @@ export class Showroom {
         float mow = 0.9 + 0.2 * smoothstep(0.47, 0.53, abs(fract(vG.y / 10.0) - 0.5) * 2.0); // the mower's stripes, five metres each
         float chalk = smoothstep(0.05 + fwidth(vG.y), 0.05 - 0.3 * fwidth(vG.y), abs(mod(vG.y + 5.0, 10.0) - 5.0 + 1.6)) * 0.85 * min(1.0, 0.1 / (fwidth(vG.y) + 0.03)); // a line every ten metres
         g = mix(g * mix(1.0, m, 0.35) * vec3(0.44, 0.68, 0.30) * mow, vec3(0.78, 0.80, 0.76) * (0.55 + 0.6 * m), chalk);
-        diffuseColor = vec4(g, smoothstep(far + 6.5, far + 1.0, vFar));`).replace('#include <opaque_fragment>', `outgoingLight *= 0.62 * smoothstep(6.0, 0.4, length(vP)) + 0.15; // a pool of light around him
+        diffuseColor = vec4(g, smoothstep(far + 6.5, far + 1.0, vFar));`).replace('#include <opaque_fragment>', `outgoingLight *= 0.52 * smoothstep(9.0, 0.4, length(vP)) + 0.42; // lit all over, a little more around him
         #include <opaque_fragment>`);
     };
     const floor = new T.Mesh(new T.PlaneGeometry(46, 46).rotateX(-PI / 2), turf); floor.receiveShadow = true; this.scene.add(floor);
@@ -49,7 +51,7 @@ export class Showroom {
     const S = this.star, t = this.skills?.t ?? 4.3; this.mesh?.dispose(); this.mesh = null; this.skills = null; this.h = info.height / 180;
     if (S) {
       const look = S.starLook(info.look);
-      const id = (this.job = {}); S.looks.hairReady(look).then(() => { if (this.job !== id) return; this.mesh = S.make({ ...info, look }, kit, { detail: 1024 }); this.scene.add(this.mesh.group); this.anim = new S.Animator(this.mesh, 0.2); this.skills = new S.Skills(this.mesh, this.anim); this.skills.t = t; }).catch((e) => { console.warn(e); this.star = false; this.show(info, kit); });
+      const id = (this.job = {}); S.looks.hairReady(look).then(() => { if (this.job !== id) return; this.mesh = S.make({ ...info, look }, kit, { detail: 2048, fine: true }); this.scene.add(this.mesh.group); this.anim = new S.Animator(this.mesh, 0.2); this.skills = new S.Skills(this.mesh, this.anim); this.skills.t = t; }).catch((e) => { console.warn(e); this.star = false; this.show(info, kit); });
     } else { this.mesh = makeSimple(info, kit, { detail: 1024 }); this.scene.add(this.mesh.group); this.anim = new SimpleAnimator(this.mesh, 0.2); this.anim.arm = this.anim.tuck = 1; }
   }
   resize(w, h) { this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.w = w; this.h2 = h; }
@@ -58,7 +60,7 @@ export class Showroom {
     const wide = this.cam.aspect > 1, still = !this.play || CALM.matches, k = this.skills; dt = min(dt, 0.05);
     this.turn += (this.spin - this.turn) * min(1, dt * 7); this.closeNow += ((this.play ? 0 : this.close) - this.closeNow) * min(1, dt * 4);
     if (k) {
-      k.face = this.play ? 0 : this.turn + 0.25; k.update(dt, still); this.ball.visible = k.seen; this.ball.position.copy(k.ball); this.ball.quaternion.copy(k.turn);
+      k.face = this.play ? 0 : this.turn + 0.25; k.update(dt, still); this.ball.visible = k.seen; this.ball.position.copy(k.ball); this.ball.quaternion.copy(k.turn); if (k.seen) this.star.touches(this.mesh, this.ball);
       this.path.value.x += k.go.x; this.path.value.y += k.go.z; this.slide += k.go.x;
     } else if (this.mesh) { this.anim.update(dt, { speed: 0, forward: 0, side: 0, lean: 0, idle: true, carrying: true, tuck: 1 }); this.mesh.group.rotation.y = this.turn + 0.25; }
     const h = this.h ?? 1; let a = 0, d, y, rise;
@@ -66,7 +68,7 @@ export class Showroom {
     else { const c = this.closeNow; y = h * (0.95 + c * 0.7); d = (wide ? 4.9 : 8.8) * (1 - c * 0.72); rise = y + 0.18 * (1 - c); if (!wide) y -= (1 - c * 0.76) * 0.98; }
     if (this.play && !wide) d = max(d, (2.35 * h) / 0.52 / 2 / tan((this.cam.fov * PI) / 360));
     this.cam.position.set(sin(a) * d, rise, cos(a) * d); this.cam.lookAt(0, y, 0); this.far.value = d;
-    if (this.back) { const s = sin(a), c = cos(a), W = 170, size = 46; this.back.position.set(-40 * s, 4.4, -40 * c); this.back.rotation.y = a; this.back.scale.set(W, size * 0.5625, 1); this.backdrop.repeat.x = W / size; this.backdrop.offset.x = 0.5 - W / size / 2 - (a * 45) / size + 0.35 + this.slide / size; }
+    if (this.back) { this.back.position.y = rise; this.back.rotation.y = 2.2 - this.slide / 70; }
     // He stands beside the menu on a wide screen, above it on an upright one.
     if (wide) this.cam.setViewOffset(this.w, this.h2, -this.w * this.shift, 0, this.w, this.h2); else if (this.play) this.cam.setViewOffset(this.w, this.h2, 0, 0.215 * this.h2, this.w, this.h2); else this.cam.clearViewOffset();
     this.film.render(this.scene, this.cam);
