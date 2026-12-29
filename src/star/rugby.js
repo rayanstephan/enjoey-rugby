@@ -9,6 +9,7 @@ import { Animator as Recorded } from './anim.js';
 import { Animator as Rugby } from '../render/anim.js';
 import { BONES } from '../render/body.js';
 import { Arms, HOLD, TUCK, hand, both } from './arms.js';
+import { FIST, RELAXED } from './grip.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ss = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
@@ -33,7 +34,7 @@ function skeleton(scale) { // the bones render/anim.js works on, without a body
 
 export class Player extends Arms {
   constructor(mesh, seed = 0) {
-    super(mesh); this.seed = seed; this.real = new Recorded(mesh, seed); this.dummy = skeleton(mesh.scale); this.hand = new Rugby(this.dummy, seed);
+    super(mesh); this.seed = seed; this.held = { L: 0, R: 0 }; this.real = new Recorded(mesh, seed); this.dummy = skeleton(mesh.scale); this.hand = new Rugby(this.dummy, seed);
     this.legs = this.top = this.grip = 0; this.pos = V(); this.dir = V(0, 0, 1); this.turn = 0; this.kick = {}; this.s2 = {};
     const B = mesh.bones, D = this.dummy.bones; // the shoulders, seen from the chest, sit differently on the two bodies
     this.shift = V(0, B.clavL.position.y + B.armL.position.y - D.armL.position.y, B.clavL.position.z + B.armL.position.z - D.armL.position.z); this.hip = mesh.dims.hips / 0.98;
@@ -80,7 +81,8 @@ export class Player extends Arms {
     if (U) { for (const j of TOP) B[j].quaternion.slerp(D.bones[j].quaternion, U); for (const j of CLAV) B[j].quaternion.slerp(NONE, U * 0.7); }
     this.drive(dt, s, real ? 0 : 1 - L, U); g.updateMatrixWorld(true); this.rest(dt, s, a || real);
     if (L > 0.05) this.floor(L);
-    this.busy = !!a && type !== 'catch'; this.ball(dt, s, U);
+    this.busy = !!a && type !== 'catch'; this.held = { L: 0, R: 0 }; this.ball(dt, s, U);
+    { const fast = ss(2.5, 6, s.speed); for (const S of ['L', 'R']) if (this.held[S] < 0.05 && !(this.out > 0.05)) { this.keep = null; const open = type === 'step' && a.kind === 'fend' || type === 'tackle' || type === 'hit' || type === 'dive' || type === 'getup'; this.fingers(dt, S, open ? 5 : RELAXED + (FIST - RELAXED) * fast, open ? 0.6 : 0, 10); if (!a && U < 0.3) this.clear(S); } }
     if (real && this.lies === 'face' && a.made && this.over) { B.hips.position.y += 0.13 * this.over; g.updateMatrixWorld(true); } // he lies across the man, not through him
   }
 
@@ -115,7 +117,7 @@ export class Player extends Arms {
     if (at) { const p = this.m.group.worldToLocal(this.t1.copy(at)); this.twist = (this.twist ?? 0) + (clamp(Math.atan2(p.x, p.z), -1.25, 1.25) - (this.twist ?? 0)) * (1 - Math.exp(-dt * 12)); }
     { const B = this.m.bones, y = (this.twist ?? 0) * this.out; B.spine.quaternion.multiply(this.q[6].setFromAxisAngle(YA, y * 0.3)); B.chest.quaternion.multiply(this.q[6].setFromAxisAngle(YA, y * 0.34)); B.head.quaternion.multiply(this.q[6].setFromAxisAngle(YA, y * 0.25)); this.m.group.updateMatrixWorld(true); } // shoulders and eyes turn to a ball that comes from behind
     if (at) { const p = this.m.bones.chest.worldToLocal(this.t1.copy(at)); p.y -= 0.05; p.z = Math.max(p.z, 0.12); const l = p.length() || 1; p.multiplyScalar(Math.min(0.5, l) / l); p.x = clamp(p.x, -0.36, 0.36); p.y = clamp(p.y, -0.3, 0.62); p.z = Math.max(p.z, 0.26); met.lerp(p, 1 - Math.exp(-dt * 16)); }
-    const open = 0.03 + 0.06 * (1 - near); for (const S of ['L', 'R']) { const x = S === 'L' ? 1 : -1, h = this.hold[S], up = ss(0.1, 0.4, met.y); h.p.set(met.x + x * (0.135 * GRIP + open), met.y - 0.075, met.z - 0.045); h.f.set(-0.2 * x, 0.62 + up * 0.3, 0.72 - up * 0.5).normalize(); h.n.set(-0.92 * x, 0.3, -0.05).normalize(); this.reach(S, h, h, 0, this.out); }
+    const open = 0.03 + 0.06 * (1 - near); for (const S of ['L', 'R']) { const x = S === 'L' ? 1 : -1, h = this.hold[S], up = ss(0.1, 0.4, met.y); h.p.set(met.x + x * (0.135 * GRIP + open), met.y - 0.075, met.z - 0.045); h.f.set(-0.2 * x, 0.62 + up * 0.3, 0.72 - up * 0.5).normalize(); h.n.set(-0.92 * x, 0.3, -0.05).normalize(); this.fingers(dt, S, this.reach(S, h, h, 0, this.out), this.out * 0.9, 14); this.held[S] = this.out; }
     this.fresh = this.clock ?? 0;
   }
 
@@ -149,9 +151,11 @@ export class Player extends Arms {
     // Hands. While the ball is on its way to boot or grass they let go of it.
     const w = this.grip * (1 - ss(0.02, 0.35, free)); if (w < 0.01) return;
     const at = free > 0 ? this.m.bones.chest.worldToLocal(this.t1.copy(pos)) : c, tucked = k.S;
+    const hug = (this.hug ??= { c: pos, a: dir, k: 1.18 }); hug.c = pos; hug.a = dir; const near = 1 - ss(0, 0.2, free);
     for (const S of ['L', 'R']) {
       const x = S === 'L' ? 1 : -1, h = this.hold[S]; h.p.set(at.x + x * 0.135 * GRIP, at.y - 0.075, at.z - 0.045); h.f.set(-0.3 * x, 0.62, 0.72); h.n.set(-0.92 * x, 0.3, -0.25);
-      if (S === tucked) { this.reach(S, h, k.h, t, w); } else if (t < 0.98) this.reach(S, h, h, 0, w * (1 - t));
+      let on = 0; if (S === tucked) { this.fingers(dt, S, this.reach(S, h, k.h, t, w, hug, near), w, 20); on = w; } else if (t < 0.98) { on = w * (1 - t); this.fingers(dt, S, this.reach(S, h, h, 0, on, hug, near), on, 20); }
+      this.held[S] = on;
     }
   }
 

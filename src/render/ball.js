@@ -16,14 +16,23 @@ function skin() {
   }
   g.strokeStyle = '#30303a'; g.lineWidth = 3; for (let i = 0; i < 9; i++) { g.beginPath(); g.moveTo(249, 100 + i * 7); g.lineTo(263, 100 + i * 7); g.stroke(); } // lacing
   g.fillStyle = 'rgba(0,0,0,.05)'; for (let y = 2; y < 256; y += 5) for (let x = (y % 2) * 3; x < 512; x += 6) g.fillRect(x, y, 2, 2); // grip pimples
+  // Used: grass and dirt rubbed into the leather, more along the middle.
+  let s = 5; const r = () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; for (let i = 0; i < 260; i++) { const x = r() * 512, y = 128 + (r() + r() - 1) * 120, l = 4 + 22 * r(); g.strokeStyle = r() < 0.6 ? `rgba(70,84,38,${0.05 + 0.13 * r()})` : `rgba(74,58,40,${0.05 + 0.12 * r()})`; g.lineWidth = 0.6 + 2.6 * r(); g.beginPath(); g.moveTo(x, y); g.lineTo(x + l * (r() - 0.5) * 2, y + l * (r() - 0.5)); g.stroke(); }
   const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; t.wrapS = T.RepeatWrapping; return t;
 }
 
 const _q = new T.Quaternion(), _r = new T.Quaternion(), _ax = new T.Vector3(), _l = new T.Vector3(), _w = new T.Vector3(), Y = new T.Vector3(0, 1, 0);
 
+// The leather is covered in small raised pimples, with sunk seams between the panels.
+function leather() {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const g = c.getContext('2d'); g.fillStyle = '#808080'; g.fillRect(0, 0, 1024, 512); g.fillStyle = '#d8d8d8'; for (let y = 0; y < 512; y += 6) for (let x = (y / 6) % 2 ? 4 : 0; x < 1024; x += 8) { g.beginPath(); g.arc(x, y, 1.9, 0, 7); g.fill(); }
+  for (let i = 0; i < 5; i++) { const q = g.createLinearGradient(i * 256 - 9, 0, i * 256 + 9, 0); q.addColorStop(0, 'rgba(0,0,0,0)'); q.addColorStop(0.5, 'rgba(0,0,0,1)'); q.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = q; g.fillRect(i * 256 - 9, 0, 18, 512); }
+  const t = new T.CanvasTexture(c); t.anisotropy = 4; t.wrapS = T.RepeatWrapping; return t;
+}
+
 export function makeBall() {
   const pts = []; for (let i = 0; i <= 18; i++) { const a = (i / 18) * Math.PI - Math.PI / 2, y = Math.sin(a); pts.push(new T.Vector2(Math.max(1e-4, BALL_RAD * Math.pow(Math.max(0, 1 - y * y), 0.6)), y * BALL_LEN)); }
-  const m = new T.Mesh(new T.LatheGeometry(pts, 24), new T.MeshStandardMaterial({ map: skin(), roughness: 0.42, envMapIntensity: 0.8 })); m.castShadow = true;
+  const m = new T.Mesh(new T.LatheGeometry(pts, 24), new T.MeshStandardMaterial({ map: skin(), bumpMap: leather(), bumpScale: 1.1, roughness: 0.66, envMapIntensity: 0.6 })); m.castShadow = true;
   const axis = () => _l.set(0, 1, 0).applyQuaternion(m.quaternion);
   // Swing the long axis part of the way towards direction w.
   const swing = (w, k) => { axis(); if (_l.dot(w) < 0) w.negate(); _q.setFromUnitVectors(_l, w); _r.identity().slerp(_q, k); m.quaternion.premultiply(_r); };
@@ -45,7 +54,7 @@ export function makeBall() {
   };
   // Point the long axis along dir, rolled about itself by `turn`. k: how much of the way to go now.
   m.aim = (dir, turn = 0, k = 1) => { _q.setFromUnitVectors(Y, dir); _r.setFromAxisAngle(Y, turn); _q.multiply(_r); m.quaternion.slerp(_q, k); };
-  m.dispose = () => { m.geometry.dispose(); m.material.map.dispose(); m.material.dispose(); };
+  m.dispose = () => { m.geometry.dispose(); m.material.map.dispose(); m.material.bumpMap.dispose(); m.material.dispose(); };
   return m;
 }
 

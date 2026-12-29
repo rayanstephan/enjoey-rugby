@@ -22,6 +22,7 @@ async function load() {
 }
 const [D] = await Promise.all([load(), loadPaint()]);
 export const BONES = D.bones;
+const HANDS = ['handL', 'handR'].map((n) => D.bones.indexOf(n));
 const TURN_IN = 0.35, DOWN = new T.Vector3(0, -1, 0), ONE = new T.Vector3(1, 1, 1);
 
 // MakeHuman starts the upper arm well out in the shoulder muscle. The real joint is further in and up, in line with the arm: 3.5 cm on an adult.
@@ -144,6 +145,7 @@ function shape(L, look, mix, level) {
   D.faces.forEach((f, k) => { const w = (mix[f] ?? 0) / 6000; if (!w) return; const o = k * n * 3; for (let i = 0; i < n; i++) { const a = (ids ? ids[i] : i) * 3, b = o + i * 3; p[a] += L.face[b] * w; p[a + 1] += L.face[b + 1] * w; p[a + 2] += L.face[b + 2] * w; } });
   if (Array.isArray(look.face)) { if (level < 0) shapeScalp(look.face, p); else shapeFace(level, look.face, p); }
   if (look.wide || look.build) for (let i = 0; i < p.length; i += 3) fill(look, p, i);
+  if (level >= 0) { hang(L, p); ease(L, p); }
   return p;
 }
 function smoothNormals(p, idx, of = null) {
@@ -157,7 +159,34 @@ function smoothNormals(p, idx, of = null) {
   return n;
 }
 
-const FIXED = ['uv', 'skinIndex', 'skinWeight', ...MOODS.map((_, i) => 'mood' + i)];
+// How far each corner of the shirt is from the edge of its neck hole (m); -1 everywhere else. For the collar.
+function collar(L, V) {
+  const [from, n] = L.partOf.shirt, seen = new Map(), P = (i, k) => L.pos[i * 3 + k] / 18000, e = new Float32Array(V).fill(-1); for (let t = from * 3; t < (from + n) * 3; t += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) { const i = L.point[L.index[t + a]], j = L.point[L.index[t + b]], k = i < j ? i * 65536 + j : j * 65536 + i; seen.set(k, (seen.get(k) ?? 0) + 1); }
+  const rim = []; for (const [k, c] of seen) if (c === 1) { const i = Math.floor(k / 65536), j = k % 65536; if (P(i, 1) > 1.4 && Math.abs(P(i, 0)) < 0.13) rim.push([i, j]); }
+  const near = new Map(); for (let t = from * 3; t < (from + n) * 3; t++) { const v = L.index[t], p = L.point[v]; if (!near.has(p)) { let d = 1; for (const [i, j] of rim) { let q = 0, w = 0, u = 0; for (let k = 0; k < 3; k++) { const s = P(j, k) - P(i, k), r = P(p, k) - P(i, k); q += s * r; w += s * s; } u = Math.min(1, Math.max(0, q / (w || 1))); let m = 0; for (let k = 0; k < 3; k++) m += (P(p, k) - P(i, k) - u * (P(j, k) - P(i, k))) ** 2; d = Math.min(d, Math.sqrt(m)); } near.set(p, d); } e[v] = near.get(p); }
+  return new T.BufferAttribute(e, 1);
+}
+// Cloth spans small dents: each point of the shirt moves towards the middle of its neighbours, hems and collar excepted, and then back out a little.
+function ease(L, p) {
+  const [from, n] = L.partOf.shirt; if (!L.weave) { const near = new Map(), sides = new Map(), add = (a, b) => { if (!near.has(a)) near.set(a, new Set()); near.get(a).add(b); }; for (let t = from * 3; t < (from + n) * 3; t += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) { const i = L.point[L.index[t + a]], j = L.point[L.index[t + b]], k = Math.min(i, j) * 65536 + Math.max(i, j); add(i, j); add(j, i); sides.set(k, (sides.get(k) ?? 0) + 1); }
+    const rim = new Set(); for (const [k, c] of sides) if (c === 1) { rim.add(Math.floor(k / 65536)); rim.add(k % 65536); } L.weave = [...near].filter(([i]) => !rim.has(i)).map(([i, s]) => [i, [...s]]); }
+  // Only in and out, never sideways, or the print on the shirt would bend.
+  const nor = new Float32Array(p.length); for (let t = from * 3; t < (from + n) * 3; t += 3) { const [a, b, c] = [0, 1, 2].map((k) => L.point[L.index[t + k]] * 3), u = [0, 1, 2].map((k) => p[b + k] - p[a + k]), v = [0, 1, 2].map((k) => p[c + k] - p[a + k]), m = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; for (const q of [a, b, c]) for (let k = 0; k < 3; k++) nor[q + k] += m[k]; }
+  for (const [i] of L.weave) { const a = i * 3, l = Math.hypot(nor[a], nor[a + 1], nor[a + 2]) || 1, out = 0.013 * step01(1.06, 0.98, p[a + 1]); if (out) for (let k = 0; k < 3; k += 2) p[a + k] += (out * nor[a + k]) / l; } // over the shorts
+  for (const w of [0.6, -0.5, 0.6, -0.5, 0.6, -0.42]) { const q = L.weave.map(([i, s]) => { const o = [0, 0, 0]; for (const j of s) for (let k = 0; k < 3; k++) o[k] += p[j * 3 + k] / s.length; return o; }); L.weave.forEach(([i], r) => { const a = i * 3, l = Math.hypot(nor[a], nor[a + 1], nor[a + 2]) || 1; let d = 0; for (let k = 0; k < 3; k++) d += ((q[r][k] - p[a + k]) * nor[a + k]) / l; for (let k = 0; k < 3; k++) p[a + k] += (d * w * nor[a + k]) / l; }); }
+}
+// Cloth hangs from the chest and the shoulder blades; it does not follow the body back in underneath.
+function hang(L, p) {
+  const N = 24, W = 0.22, [from, n] = L.partOf.shirt, on = (L.shirtPoints ??= [...new Set(Array.from({ length: n * 3 }, (_, i) => L.point[L.index[from * 3 + i]]))]);
+  for (const s of [1, -1]) {
+    const top = new Float32Array(N + 1).fill(0.02), at = (x) => ((x + W) / (2 * W)) * N; for (const i of on) { const x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2] * s; if (Math.abs(x) >= W || y < 1.2 || y > 1.4) continue; const k = Math.round(at(x)); top[k] = Math.max(top[k], z); }
+    for (let r = 0; r < 3; r++) { const o = top.slice(); for (let k = 0; k <= N; k++) top[k] = (o[Math.max(0, k - 1)] + 2 * o[k] + o[Math.min(N, k + 1)]) / 4; }
+    for (const i of on) { const x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2] * s; if (Math.abs(x) >= W || z < 0.02 || y > 1.36 || y < 0.84 || (s < 0 && y < 1.0)) continue; const u = at(x), k = Math.min(N - 1, Math.floor(u)), f = u - k, t = top[k] * (1 - f) + top[k + 1] * f, want = t - (s > 0 ? 0.1 : 0.16) * Math.max(0, 1.28 - y) - 0.004, k2 = step01(1.36, 1.24, y) * (1 - step01(W * 0.7, W, Math.abs(x))) * step01(0.02, 0.07, z);
+      p[i * 3 + 2] = s * (z + (want - z) * (z < want ? 0.8 : 0.35) * k2); } // hollows fill, the bulge of the chest softens
+  }
+}
+
+const FIXED = ['uv', 'edge', 'skinIndex', 'skinWeight', ...MOODS.map((_, i) => 'mood' + i)];
 const shared = new Map(); // parts of the geometry that do not change from player to player
 function geometry(level, look, mix) {
   const L = D.levels[level], pt = shape(L, look, mix, level), nr = smoothNormals(pt, L.index, L.point), V = L.point.length, P = new Float32Array(V * 3), N = new Float32Array(V * 3);
@@ -166,7 +195,8 @@ function geometry(level, look, mix) {
     const uv = new Float32Array(V * 2), si = new Uint8Array(V * 4), sw = new Uint8Array(V * 4);
     for (let i = 0; i < V; i++) { uv[i * 2] = L.uv[i * 2] / 65535; uv[i * 2 + 1] = 1 - L.uv[i * 2 + 1] / 65535; const a = L.point[i] * 4; for (let k = 0; k < 4; k++) { si[i * 4 + k] = L.joints[a + k]; sw[i * 4 + k] = L.weights[a + k]; } }
     shareArms(si, sw, L.pos, L.point);
-    shared.set(level, { uv: new T.BufferAttribute(uv, 2), skinIndex: new T.BufferAttribute(si, 4), skinWeight: new T.BufferAttribute(sw, 4, true), index: new T.BufferAttribute(L.index.slice(), 1), ...Object.fromEntries(moodAttributes(level, L.point)) });
+    shared.set(level, { uv: new T.BufferAttribute(uv, 2), edge: collar(L, V), skinIndex: new T.BufferAttribute(si, 4), skinWeight: new T.BufferAttribute(sw, 4, true), index: new T.BufferAttribute(L.index.slice(), 1), ...Object.fromEntries(moodAttributes(level, L.point)) });
+    const m = shared.get(level).mood0; for (let i = 0; i < V; i++) for (let k = 0; k < 4; k++) HANDS.forEach((h, q) => { if (L.joints[L.point[i] * 4 + k] === h && L.weights[L.point[i] * 4 + k] > 100) m.array[i * 4 + 3] = q ? -1 : 1; }); // see grip.js
   }
   const g = new T.BufferGeometry(), s = shared.get(level); g.setAttribute('position', new T.BufferAttribute(P, 3)); g.setAttribute('normal', new T.BufferAttribute(N, 3));
   for (const k of FIXED) g.setAttribute(k, s[k]); g.setIndex(s.index);
@@ -227,15 +257,16 @@ export function makePlayerMesh(info, kit, { keeper = false, detail = 512, shadow
   mesh.castShadow = shadow; mesh.receiveShadow = shadow; mesh.frustumCulled = false;
   const k = info.height / (look.young ? 160 : 180); root.scale.setScalar(k);
   const setKit = (kk) => {
-    worn = kk; { const c = new T.Color(kk.sleeves); dye.sleeve.value.set(c.r, c.g, c.b, kk.pattern === 'hoops' ? 0 : 1); c.set(kk.shirt2 ?? kk.shirt); dye.vee.value.set(c.r, c.g, c.b, kk.pattern === 'vee' ? 1 : 0); }
-    paintAtlas(canvas, info, kk, look); map.needsUpdate = true;
+    worn = kk; { const c = new T.Color(kk.sleeves); dye.sleeve.value.set(c.r, c.g, c.b, kk.pattern === 'hoops' ? 0 : 1); c.set(kk.shirt2 ?? kk.shirt); dye.vee.value.set(c.r, c.g, c.b, kk.pattern === 'vee' ? 1 : 0); dye.hoop.value.set(c.r, c.g, c.b, kk.pattern === 'hoops' ? 1 : 0); c.set(kk.shirt); dye.base.value.set(c.r, c.g, c.b); }
+    paintAtlas(canvas, info, kk, look); { const c = new T.Color(canvas.trim); dye.trim.value.set(c.r, c.g, c.b); } map.needsUpdate = true;
     if (kk.club && !logoNow(kk.club)) loadLogo(kk.club).then((l) => { if (l && worn === kk && !gone) { paintAtlas(canvas, info, kk, look); map.needsUpdate = true; } }); // the logo arrived late
   };
   const sharp = (px) => { if (canvas.width === px) return; canvas.width = canvas.height = px; map.dispose(); setKit(worn); }; // a finer picture of the face for close-ups
   skeleton.bones.forEach((b, i) => { let up = b; while (up && up !== bones.armL && up !== bones.armR) up = up.parent?.isBone ? up.parent : null; dye.isArm.value[i] = up ? 1 : 0; });
   [...HELPERS].forEach((h, i) => { if (/^(arm|fore|hand)/.test(h.at)) dye.isArm.value[list.length + i] = 1; });
   dye.fringe.value = look.style === 'joey' ? 1 : 0; dye.lids.value = look.lids ?? 0; dye.young.value = look.smooth ?? 0;
+  HANDS.forEach((h, q) => { dye.handIn.value[q].copy(R.inv[h]); dye.handOut.value[q].copy(R.inv[h]).invert(); });
   setKit(kit);
-  return { group, root, mesh, bones, mood, heat, scale: info.height / 180, size: k, dims: R.dims, setKit, closeUp(on, fine = true) { level(on ? 0 : home); if (home && fine) sharp(on ? 1024 : detail); },
+  return { group, grasp: { L: dye.grasp.value[0], R: dye.grasp.value[1] }, root, mesh, bones, mood, heat, scale: info.height / 180, size: k, dims: R.dims, setKit, closeUp(on, fine = true) { level(on ? 0 : home); if (home && fine) sharp(on ? 1024 : detail); },
     dispose() { gone = true; map.dispose(); mat.dispose(); mesh.skeleton.dispose(); geo.forEach((g) => g?.dispose()); hair.forEach((g) => g?.children.forEach((h) => { h.geometry.dispose(); if (!h.userData.keep) h.material.dispose(); })); group.removeFromParent(); } };
 }

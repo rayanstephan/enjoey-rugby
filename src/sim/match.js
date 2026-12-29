@@ -273,6 +273,8 @@ function moveLoose(m, prev) {
     if (b.pass && rulesOf(m).forward && (b.x - b.pass.x) * dirOf(m, b.pass.team) > 1.1 + (m.human[b.pass.team] ? 0.9 : 0)) return forwardPass(m, b.pass);
     if (b.pass && b.freeT > 0.3) { m.assist = -1; b.target = -1; b.pass = null; b.tried = []; m.predT = 0; }
   }
+  // He who dropped it may have another go once it has been down for a moment.
+  if (b.tried.length && !b.pass && b.y < 0.5) { if ((b.triedT = (b.triedT ?? 0) + DT) > 0.6) { b.tried = []; b.triedT = 0; } } else b.triedT = 0;
   if (b.knock && (b.knock.t += DT) > 0.8) return whistleKnock(m);
   meetBall(m, prev);
   if (m.phase === 'play' && b.owner < 0) {

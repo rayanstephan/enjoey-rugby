@@ -55,7 +55,7 @@ function growth(w) {
 }
 const ease = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 function paintGrowth(g, x, y, w, look) {
-  const [B, H] = growth(w), im = g.getImageData(x, y, w, w), d = im.data, shade = (h) => rgb(h).map((v) => v * 0.62), top = shade(look.hair), low = shade(look.beardHair ?? look.hair).map((v, i) => v + [20, 11, 6][i]), b = look.beard, s = look.scalp; // scalp: [shade at the bottom, height where it is full, shade on top]
+  const [B, H] = growth(w), im = g.getImageData(x, y, w, w), d = im.data, shade = (h) => rgb(h).map((v, i) => v * 0.8 + [9, 3, 0][i]), top = shade(look.hair), low = shade(look.beardHair ?? look.hair).map((v, i) => v + [20, 11, 6][i]), b = look.beard, s = look.scalp; // scalp: [shade at the bottom, height where it is full, shade on top]
   for (let i = 0; i < d.length; i += 4) {
     const hair = H[i + 2] / 255, on = H[i] / 255; let a = 0, dark = top;
     if (on > 0.02) a = on * (s[0] + (s[2] - s[0]) * ease(s[1] - 0.4, s[1], H[i + 1] / 255)) * (0.8 + 0.3 * hair);
@@ -66,13 +66,25 @@ function paintGrowth(g, x, y, w, look) {
   g.putImageData(im, x, y);
 }
 
+// The made-up skin round a photo takes on the photo's tone, measured where the photo fades out, so that face, neck and arms are one person's.
+const TONES = new Map();
+function match(g, box, look) {
+  const [x, y, w, h] = box('head'), key = look.photo; let t = TONES.get(key);
+  if (!t) {
+    const n = 256, c = document.createElement('canvas'); c.width = c.height = n; const q = c.getContext('2d', { willReadFrequently: true }); q.drawImage(g.canvas, x, y, w, h, 0, 0, n, n); const under = q.getImageData(0, 0, n, n).data; q.clearRect(0, 0, n, n); q.drawImage(look.photo, 0, 0, n, n); const over = q.getImageData(0, 0, n, n).data;
+    const a = [0, 0, 0], b = [0, 0, 0]; let k = 0; for (let i = 0; i < over.length; i += 4) { const v = (i / 4 / n) | 0; if (over[i + 3] < 190 || over[i + 3] > 250 || v < n * 0.52 || v > n * 0.8) continue; k++; for (let j = 0; j < 3; j++) { a[j] += over[i + j]; b[j] += under[i + j]; } }
+    t = k > 20 ? a.map((v, j) => Math.min(1.25, Math.max(0.5, v / Math.max(1, b[j])))) : [1, 1, 1]; TONES.set(key, t);
+  }
+  for (const part of ['head', 'limbs']) { const [px, py, pw, ph] = box(part), im = g.getImageData(px, py, pw, ph), d = im.data; for (let i = 0; i < d.length; i += 4) for (let j = 0; j < 3; j++) d[i + j] = Math.min(255, d[i + j] * t[j]); g.putImageData(im, px, py); }
+}
+
 function paintFace(g, box, look) {
   const [x, y, w, h] = box('head'), X = (u) => x + u * w, Y = (v) => y + v * h; let s = 11; const r = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
   g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
   const blot = (u, v, a, b, col) => { g.save(); g.translate(X(u), Y(v)); g.scale(a * w, b * h); const q = g.createRadialGradient(0, 0, 0, 0, 0, 1); q.addColorStop(0, col); q.addColorStop(1, col.replace(/[\d.]+\)$/, '0)')); g.fillStyle = q; g.beginPath(); g.arc(0, 0, 1, 0, 7); g.fill(); g.restore(); };
   // Scalp under the hair
   if (!look.young) paintGrowth(g, x, y, w, look);
-    if (look.photo) { g.drawImage(look.photo, x, y, w, h); g.restore(); return paintEyes(g, box, look); } // the star's own face, unwrapped for this head (tools/face.py)
+    if (look.photo) { match(g, box, look); g.drawImage(look.photo, x, y, w, h); g.restore(); return paintEyes(g, box, look); } // the star's own face, unwrapped for this head (tools/face.py)
   // Brows, hair by hair
   const [thick, dense] = look.brows ?? [1, 1], bc = look.brow && lum(look.hair) > 0.4 && lum(look.skin) > 0.6 ? mix(look.brow, look.hair, 0.75) : look.brow ?? look.hair, n = Math.round(230 * (0.6 + 0.4 * thick)), hair = mix(mix(bc, '#000000', lum(bc) > 0.4 ? 0.4 : 0.1), look.skin, 0.12);
   if (!look.young) { // Peter's are in his own face picture
@@ -100,20 +112,21 @@ function paintEyes(g, box, look) {
     if (look.young) { g.globalCompositeOperation = 'lighter'; g.fillStyle = 'rgb(8,13,9)'; g.fillRect(ex, ey, ew, eh); g.globalCompositeOperation = 'source-over'; } else if (kind !== 'eyes-brown') { g.fillStyle = 'rgba(52,46,42,.42)'; g.fillRect(ex, ey, ew, eh); } }
 }
 
+const SPONSORS = ['EnJoey', 'PLAYFAIR', 'KICKA', 'Tryline', 'BOOMBOX', 'Sixagain', 'Oztackle'];
 export function paintAtlas(canvas, info, kit, look) {
   const S = canvas.width, g = canvas.getContext('2d'), box = (k) => UV[k].map((v) => v * S);
   g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.fillStyle = look.skin; g.fillRect(0, 0, S, S);
   paintSkin(g, box, look); paintFace(g, box, look);
 
-  const trim = kit.sleeves !== kit.shirt ? kit.sleeves : kit.shirt2 !== kit.shirt ? kit.shirt2 : mix(kit.shirt, lum(kit.shirt) > 0.5 ? '#000000' : '#ffffff', 0.22);
+  const trim = canvas.trim = kit.sleeves !== kit.shirt ? kit.sleeves : kit.shirt2 !== kit.shirt ? kit.shirt2 : mix(kit.shirt, lum(kit.shirt) > 0.5 ? '#000000' : '#ffffff', 0.22);
   // --- Shirt: a front and a back panel, shoulders at the top. The back is laid out as seen from inside, so its text is drawn mirrored.
   for (const side of ['front', 'back']) {
     const [x, y, w, h] = box(side), cx = x + w / 2;
     g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
-    pattern(g, x, y, w, h, kit, 5);
+    pattern(g, x, y, w, h, kit.pattern === 'hoops' ? { ...kit, pattern: 'plain' } : kit, 5); // hoops go by the place on the body: skin.js
     if (kit.pattern === 'half') { g.fillStyle = kit.shirt2; g.fillRect(side === 'front' ? cx : x, y, w / 2, h); }
     if (kit.pattern === 'sash') { g.strokeStyle = kit.shirt2; g.lineWidth = w * 0.17; g.beginPath(); const f = side === 'front' ? 1 : -1; g.moveTo(cx - f * w * 0.36, y); g.lineTo(cx + f * w * 0.36, y + h); g.stroke(); }
-    if (kit.pattern === 'band') { g.fillStyle = kit.shirt2; g.fillRect(x, y + h * 0.36, w, h * 0.17); }
+    if (kit.pattern === 'band' && side === 'front') { g.fillStyle = kit.shirt2; g.fillRect(x, y + h * 0.36, w, h * 0.17); }
     const plain = kit.pattern === 'plain' || kit.pattern === 'vee'; // fine shadow stripes in the weave
     if (plain) { g.fillStyle = lum(kit.shirt) > 0.5 ? 'rgba(0,0,0,.022)' : 'rgba(255,255,255,.03)'; for (let i = 0; i < 14; i++) g.fillRect(x + (i * w) / 14, y, w / 28, h); }
     // No piping down the sides: the cloth there is stretched wide, and a thin line turns into a patch.
@@ -123,18 +136,18 @@ export function paintAtlas(canvas, info, kit, look) {
       let size = h * 0.068; g.font = `900 ${size}px ${FONT}`; const wide = g.measureText(info.shirt).width; if (wide * 1.15 > w * 0.56) size *= (w * 0.56) / (wide * 1.15);
       text(info.shirt, cx, y + h * 0.2, size, 1.15); text(String(info.n), cx, y + h * 0.4, h * 0.26, 1.1);
     } else {
-      text(String(info.n), cx - w * 0.13, y + h * 0.29, h * 0.085, 1.1);
-      const bx = cx + w * 0.15, by = y + h * 0.285, r = w * 0.042, logo = logoNow(kit.club); // the club's logo over the heart, or a made-up crest
-      if (logo) { const d = w * 0.15; g.imageSmoothingQuality = 'high'; g.drawImage(logo, bx - d / 2, by - d / 2, d, d); }
-      else { g.fillStyle = kit.number; g.beginPath(); g.moveTo(bx - r, by - r); g.lineTo(bx + r, by - r); g.lineTo(bx + r, by + r * 0.3); g.quadraticCurveTo(bx, by + r * 1.9, bx - r, by + r * 0.3); g.fill();
-      g.fillStyle = kit.shirt; g.beginPath(); g.arc(bx, by - r * 0.1, r * 0.42, 0, 7); g.fill(); }
+      // A league shirt: two badges high on the chest and a sponsor right across it, no number. All names are made up.
+      const id = String(info.team ?? kit.shirt), pick = SPONSORS[[...id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % SPONSORS.length], light = kit.pattern === 'plain' ? ink : lum(ink) > 0.5 ? ink : ink;
+      const badge = (bx, by, r, a, b, t) => { g.fillStyle = b; g.beginPath(); g.moveTo(bx - r * 1.12, by - r * 1.12); g.lineTo(bx + r * 1.12, by - r * 1.12); g.lineTo(bx + r * 1.12, by + r * 0.35); g.quadraticCurveTo(bx, by + r * 2.1, bx - r * 1.12, by + r * 0.35); g.fill(); g.fillStyle = a; g.beginPath(); g.moveTo(bx - r * 0.9, by - r * 0.9); g.lineTo(bx + r * 0.9, by - r * 0.9); g.lineTo(bx + r * 0.9, by + r * 0.3); g.quadraticCurveTo(bx, by + r * 1.7, bx - r * 0.9, by + r * 0.3); g.fill(); g.fillStyle = Math.abs(lum(a) - lum(b)) > 0.3 ? b : lum(a) > 0.5 ? '#10182c' : '#ffffff'; g.font = `900 ${r * 1.05}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, bx, by, r * 1.6); };
+      const r = w * 0.036, by = y + h * 0.245, other = kit.shirt2 !== ink ? kit.shirt2 : kit.shorts; badge(cx + w * 0.135, by, r, lum(other) > 0.5 === lum(ink) > 0.5 ? kit.shorts : other, ink === kit.shirt ? '#ffffff' : ink, (id.match(/[a-z]/i)?.[0] ?? 'J').toUpperCase()); badge(cx - w * 0.135, by, r * 0.85, '#14264f', '#f2c230', 'EJ');
+      const size = Math.min(h * 0.075, (w * 0.42) / (pick.length * 0.56)); g.font = `900 italic ${size}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; const ty = y + h * (kit.pattern === 'band' ? 0.445 : 0.36);
+      const plate = kit.pattern === 'hoops' || kit.pattern === 'stripes' || kit.pattern === 'sash' || kit.pattern === 'half'; g.lineJoin = 'round'; if (plate) { g.lineWidth = size * 0.3; g.strokeStyle = lum(ink) > 0.5 ? 'rgba(14,18,30,.95)' : 'rgba(255,255,255,.95)'; g.strokeText(pick, cx, ty); } g.fillStyle = kit.pattern === 'band' && Math.abs(lum(kit.shirt2) - lum(ink)) < 0.25 ? (lum(kit.shirt2) > 0.5 ? '#10182c' : '#ffffff') : ink; g.fillText(pick, cx, ty);
     }
     // No band along the hem either: below the arms the cloth is stretched as well.
     g.restore();
   }
-  { const [x, y, w, h] = box('front'); const c = tinted(PIC.collar, trim, Math.round(w * 2), Math.round(h)); g.drawImage(c, x, y, w * 2, h); }
   for (const k of ['sleeveL', 'sleeveR']) {
-    const [x, y, w, h] = box(k); g.fillStyle = kit.shirt; g.fillRect(x, y, w, h); if (kit.pattern === 'hoops') pattern(g, x, y, w, h, kit, 3);
+    const [x, y, w, h] = box(k); g.fillStyle = kit.shirt; g.fillRect(x, y, w, h); 
     g.fillStyle = kit.shirt; g.fillRect(x, y + h * 0.88, w, h * 0.12); // this strip is on the hip, not the cuff
   }
   if (look.keeper) { // long sleeves and gloves

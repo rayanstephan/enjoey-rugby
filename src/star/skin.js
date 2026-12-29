@@ -4,6 +4,7 @@
 import * as T from '../../vendor/three.js';
 import { relief, shade } from './atlas.js';
 import { MOOD_HEAD, MOOD_VERTEX } from './moods.js';
+import { GRIP_HEAD, GRIP_VERTEX, RELAXED } from './grip.js';
 
 const { floor, hypot, abs, min, max } = Math, N = 256;
 const chance = (x, y, s) => { let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(s, 1274126177); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -36,11 +37,11 @@ if (!LIGHTS.includes('soft * directLight.color')) throw new Error('three.js has 
 
 export function playerMaterial(map, { keeper = false, seed = 0 } = {}) {
   const mat = new T.MeshStandardMaterial({ map, normalMap: relief, aoMap: shade, roughnessMap: shade, roughness: 1, metalness: 0, side: T.DoubleSide, envMapIntensity: 0.9 });
-  const mood = new T.Vector4(0.15, 0, 0.05, 0), heat = { value: 0.4 }, own = { value: new T.Vector3(seed * 7.3, seed * 3.1, keeper ? 0 : 1) }, dye = { sleeve: { value: new T.Vector4() }, vee: { value: new T.Vector4() }, fringe: { value: 0 }, lids: { value: 0 }, young: { value: 0 },  isArm: { value: new Float32Array(40) } };
+  const mood = new T.Vector4(0.15, 0, 0.05, 0), heat = { value: 0.4 }, own = { value: new T.Vector3(seed * 7.3, seed * 3.1, keeper ? 0 : 1) }, dye = { sleeve: { value: new T.Vector4() }, vee: { value: new T.Vector4() }, fringe: { value: 0 }, trim: { value: new T.Vector3() }, hoop: { value: new T.Vector4() }, base: { value: new T.Vector3() }, lids: { value: 0 }, young: { value: 0 },  isArm: { value: new Float32Array(40) }, grasp: { value: [new T.Vector4(RELAXED, 0, 0, 0), new T.Vector4(RELAXED, 0, 0, 0)] }, handIn: { value: [new T.Matrix4(), new T.Matrix4()] }, handOut: { value: [new T.Matrix4(), new T.Matrix4()] } };
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { mood: { value: mood }, heat, own, pores: SKIN, folds: FOLDS }, dye);
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${MOOD_HEAD} uniform float lids; varying float vUp, vArm; varying vec3 vRest; uniform float isArm[40];`).replace('#include <begin_vertex>', `#include <begin_vertex>\nvUp = normal.y; vRest = position; vArm = 0.0; for (int i = 0; i < 4; i++) vArm += skinWeight[i] * isArm[int(skinIndex[i])];\n${MOOD_VERTEX.replace('mood.y', 'max(mood.y, lids)')}`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D pores, folds; uniform vec3 own; uniform float heat; uniform vec4 mood; varying float vUp, vArm; varying vec3 vRest; uniform vec4 sleeve, vee; uniform float fringe, young; float skinPart = 0.0;')
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${MOOD_HEAD} ${GRIP_HEAD} uniform float lids; attribute float edge; varying float vUp, vArm, vEdge; varying vec3 vRest; uniform float isArm[40];`).replace('#include <begin_vertex>', `vEdge = edge; vUp = normal.y; vRest = position; vArm = 0.0; for (int i = 0; i < 4; i++) vArm += skinWeight[i] * isArm[int(skinIndex[i])];\n${MOOD_VERTEX.replace('mood.y', 'max(mood.y, lids)')}`).replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\nvec3 transformed = position;\n${GRIP_VERTEX}`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D pores, folds; uniform vec3 own; uniform float heat; uniform vec4 mood; varying float vUp, vArm, vEdge; varying vec3 vRest; uniform vec4 sleeve, vee, hoop; uniform vec3 trim, base; uniform float fringe, young; float skinPart = 0.0;')
       .replace('#include <lights_physical_pars_fragment>', LIGHTS)
       .replace('#include <map_fragment>', `#include <map_fragment>
         bool head = vMapUv.x < 0.5 && vMapUv.y > 0.5, limb = vMapUv.x > 0.5 && vMapUv.y < 0.5 && vMapUv.y > 0.28, eye = vMapUv.x > 0.5 && vMapUv.x < 0.64 && vMapUv.y > 0.14 && vMapUv.y < 0.28, boot = vMapUv.x > 0.2 && vMapUv.y < 0.28, sock = vMapUv.x < 0.2 && vMapUv.y < 0.28;
@@ -48,22 +49,29 @@ export function playerMaterial(map, { keeper = false, seed = 0 } = {}) {
         if (cloth) { // sleeves and chevrons go by the place on the body, so their edges stay clean where the paint is stretched
           float ax = abs(vRest.x), up = vRest.y - ax * 0.62, w = 0.0025 + fwidth(up) * 0.7, on = smoothstep(-w, w, 0.03 - abs(up - 1.165)) + smoothstep(-w, w, 0.0145 - abs(up - 1.088));
           diffuseColor.rgb = mix(diffuseColor.rgb, vee.rgb, clamp(on, 0.0, 1.0) * vee.a * smoothstep(0.0, 0.008, vRest.z) * (1.0 - smoothstep(0.45, 0.55, vArm)));
+          if (hoop.a > 0.5) { float along = mix(vRest.y, 1.42 - (ax - 0.2) * 0.95 + (vRest.y - 1.42) * 0.5, smoothstep(0.35, 0.65, vArm)), f = abs(fract((along - 0.9) / 0.128) - 0.5) * 2.0, fw = fwidth(along) / 0.064 + 0.02; diffuseColor.rgb = mix(diffuseColor.rgb, hoop.rgb, smoothstep(0.5 - fw, 0.5 + fw, f) * (1.0 - smoothstep(0.04, 0.12, distance(diffuseColor.rgb, base))) * step(0.86, vRest.y) * step(-0.5, vEdge)); }
           float aw = fwidth(vArm) + 0.01; diffuseColor.rgb = mix(diffuseColor.rgb, sleeve.rgb, sleeve.a * smoothstep(0.5 - aw, 0.5 + aw, vArm));
+          { float ew = fwidth(vEdge) + 0.0008; diffuseColor.rgb = mix(diffuseColor.rgb, trim, (1.0 - smoothstep(0.0165 - ew, 0.0165 + ew, vEdge)) * step(0.0, vEdge)); } // the collar
         }
         if (skinPart > 0.5) {
           tile = texture2D(pores, vMapUv * (head ? 9.0 : 7.0)).rgb; float blotch = texture2D(pores, vMapUv * 2.3 + own.xy, 1.0).b - 0.5;
-          diffuseColor.rgb *= 1.0 + blotch * vec3(0.16, 0.30, 0.34) + (tile.b - 0.5) * vec3(0.10, 0.16, 0.18); // never one even colour
+          diffuseColor.rgb *= 1.0 + blotch * vec3(0.22, 0.42, 0.46) + (tile.b - 0.5) * vec3(0.10, 0.16, 0.18); // never one even colour
           diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), diffuseColor.rgb, 0.86);
+          if (head) { vec3 q = vec3(abs(vRest.x), vRest.y, vRest.z); float flush = heat * (0.75 * exp(-(pow((q.x - 0.046) / 0.022, 2.0) + pow((q.y - 1.615) / 0.024, 2.0))) + 0.6 * exp(-(pow(q.x / 0.014, 2.0) + pow((q.y - 1.618) / 0.012, 2.0)))) * smoothstep(0.0, 0.05, q.z); diffuseColor.rgb *= mix(vec3(1.0), vec3(1.05, 0.80, 0.76), flush * (0.7 + 0.6 * tile.b)); }
           if (head) diffuseColor.rgb *= mix(vec3(1.0), vec3(0.30, 0.25, 0.23), fringe * smoothstep(1.686, 1.699, vRest.y)); // the shadow under his fringe
           if (!gl_FrontFacing) diffuseColor.rgb *= 0.6; // deep in a crease
         } else if (cloth) {
           vec2 fu = vMapUv * vec2(3.0, 2.6) + own.xy; float sway = 0.5 + 0.5 * sin(mood.x * 9.0 + own.x); // the creases change as he breathes and runs
-          tile = mix(texture2D(folds, fu).rgb, texture2D(folds, fu * vec2(1.27, 0.83) + 0.37).rgb, 0.25 + 0.5 * sway); diffuseColor.rgb *= 0.90 + 0.34 * tile.b; if (!gl_FrontFacing) diffuseColor.rgb *= 0.45; // the inside of a collar or a sleeve
+          tile = mix(texture2D(folds, fu).rgb, texture2D(folds, fu * vec2(1.27, 0.83) + 0.37).rgb, 0.25 + 0.5 * sway);
+          { float sx = sign(vRest.x), px = abs(vRest.x), low = 1.0 - smoothstep(1.0, 1.14, vRest.y); vec2 dir = normalize(mix(vec2(0.8, 0.6), vec2(0.25, 1.0), low)); // pulled from the armpits across the chest, bunched at the waist
+            vec2 fq = vec2(dot(vec2(px, vRest.y), vec2(dir.y, -dir.x)) * 2.6, dot(vec2(px, vRest.y), dir) * 1.1) + own.yx + (vRest.z > 0.0 ? 0.0 : 0.4) + sx * vec2(0.31, 0.17); vec3 pull = texture2D(folds, fq).rgb; vec2 sl = (pull.x - 0.5) * vec2(dir.y * sx, -dir.x) + (pull.y - 0.5) * vec2(dir.x * sx, dir.y);
+            float mid = smoothstep(0.0, 0.05, px); tile.xy += sl * 0.9 * mid * (1.0 - 0.6 * vArm); tile.b = mix(tile.b, pull.b, 0.45 * mid); } diffuseColor.rgb *= 0.87 + 0.42 * tile.b; if (!gl_FrontFacing) diffuseColor.rgb *= 0.45; // the inside of a collar or a sleeve
         } else if (eye) diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), diffuseColor.rgb, 0.6) * (0.74 - 0.5 * smoothstep(-0.1, 0.5, vUp)); // in the shadow of the lid`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        if (skinPart > 0.5) roughnessFactor = clamp(roughnessFactor * mix(1.0, 0.74, heat) + (tile.b - 0.5) * 0.22, 0.2, 1.0);`)
+        if (skinPart > 0.5) roughnessFactor = clamp(roughnessFactor * mix(1.0, 0.74, heat) + (tile.b - 0.5) * 0.3 - heat * (head ? 0.3 : 0.12) * smoothstep(0.60, 0.72, texture2D(pores, vMapUv * 5.0 + own.yx).b), 0.26, 1.0); // beads of sweat
+        if (head) roughnessFactor = mix(0.95, roughnessFactor, smoothstep(0.03, 0.12, dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)))); // clipped hair does not shine`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        if (skinPart > 0.5 || cloth) normal = normalize(normal + tbn * vec3((tile.xy - 0.5) * (cloth ? 0.85 : 0.42 - 0.3 * young), 0.0));`);
+        if (skinPart > 0.5 || cloth) normal = normalize(normal + tbn * vec3((tile.xy - 0.5) * (cloth ? 0.95 : 0.5 - 0.22 * young), 0.0));`);
   };
   mat.customProgramCacheKey = () => 'player'; return { mat, mood, heat, dye };
 }

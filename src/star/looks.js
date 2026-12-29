@@ -72,18 +72,51 @@ function hairMaterial(name, color, fade) {
   m.onBeforeCompile = dull(m.onBeforeCompile); m.customProgramCacheKey = () => 'hair-shape'; return m;
 }
 
+// Clipped closer at the sides and the back, and never a smooth dome on top.
+function tousle(M) {
+  const P = Float32Array.from(M.pos); for (let i = 0; i < P.length; i += 3) {
+    const x = P[i], y = P[i + 1], z = P[i + 2], side = ss(0.052, 0.074, abs(x)) * (1 - ss(0.05, 0.085, z)), back = ss(0.05, 0.08, -z), q = 1 - (0.15 * side + 0.07 * back) * (1 - ss(0.045, 0.115, y)), a = Math.atan2(x, z), up = ss(0.07, 0.15, y);
+    const bump = (0.0032 * Math.sin(a * 5 + y * 40 + 1) + 0.0026 * Math.sin(a * 11 - y * 70) + 0.0018 * Math.sin(x * 210 + z * 170)) * (0.35 + 0.65 * up); P[i] = x * q + M.nor[i] * bump; P[i + 1] = y + M.nor[i + 1] * bump; P[i + 2] = z * (1 - (1 - q) * 0.4) + M.nor[i + 2] * bump;
+  }
+  return { ...M, pos: P };
+}
+
+// Loose locks over that shape: about a thousand thin, tapering, overlapping strips that run from the crown down over the fringe, each a little
+// different in colour, lift and length, so the hair has depth and a soft, uneven edge.
+function locks(M, look) {
+  const rows = M.n, cols = M.pos.length / 3 / rows, P = [], N = [], U = [], C = [], I = []; let s = 77; const r = () => { s = (s * 16807) % 2147483647; return s / 2147483647; }, a = [0, 0, 0], b = [0, 0, 0], base = new T.Color(look.hair).multiplyScalar(3.1);
+  const pick = (from, u, v, out) => { const x = ((u % 1) + 1) % 1 * (cols - 1), y = Math.min(rows - 1.001, Math.max(0, v * (rows - 1))), i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j; for (let k = 0; k < 3; k++) { const q = (jj, ii) => from[(grid(jj, Math.min(cols - 1, ii))) * 3 + k]; out[k] = (q(j, i) * (1 - f) + q(j, i + 1) * f) * (1 - g) + (q(j + 1, i) * (1 - f) + q(j + 1, i + 1) * f) * g; } return out; };
+  const byRow = Math.abs(M.uv[1] - M.uv[3]) < 1e-6, grid = (j, i) => (byRow ? j * cols + i : i * rows + j), SEG = 7;
+  const tuft = Array.from({ length: 40 }, () => [r(), r()]);
+  for (let n = 0; n < 2500; n++) { const wisp = n >= 1150; // wisps: single thin strands along the edge
+    const u0 = r(), v0 = wisp ? 0.5 + 0.3 * r() : n < 160 ? 0.002 + 0.02 * r() : 0.03 + 0.67 * r() ** 0.8, long = 0.22 + 0.2 * r(), cl = Math.min(39, Math.floor(u0 * 40)), mid = (cl + 0.2 + 0.6 * tuft[cl][0]) / 40, front = Math.max(0, 1 - abs(u0 - 0.5) * 5), fly = wisp && r() < 0.12, reach = 0.945 + 0.105 * tuft[cl][1] + 0.05 * front * Math.sin((u0 - 0.5) * 16), off = abs(u0 - mid) * 40, pull = 0.62 + 0.36 * r(), end = wisp ? reach - 0.05 * off + 0.03 * (r() - 0.4) : Math.min(reach - 0.05 * off + 0.01 * r(), v0 + long), drift = 0.02 + (r() - 0.5) * (wisp ? 0.012 : 0.04), sweep = (r() - 0.5) * 0.02, lift = fly ? 0.006 + 0.009 * r() : 0.0015 + 0.0055 * r() * r(), wide = wisp ? 0.0012 + 0.0022 * r() : 0.004 + 0.007 * r(), tone = 0.62 + 0.75 * r() * r(), warm = r() * 0.12, id = r() * 50, k0 = P.length / 3;
+    for (let i = 0; i <= SEG; i++) {
+      const t = i / SEG, v = v0 + (end - v0) * t, u = u0 + (mid - u0) * pull * t * t + drift * t * t + sweep * Math.sin(t * 5 + id), out = lift * Math.sin(Math.min(1, t * 1.35) * Math.PI * 0.62) + 0.0008; pick(M.pos, u, v, a); pick(M.nor, u, v, b); const l = Math.hypot(...b) || 1; b[0] /= l; b[1] /= l; b[2] /= l;
+      const c = pick(M.pos, u + 0.004, v, [0, 0, 0]), dx = c[0] - a[0], dy = c[1] - a[1], dz = c[2] - a[2], m = Math.hypot(dx, dy, dz) || 1, w = (wide * (0.35 + 0.65 * Math.sin(Math.min(1, t * 1.6 + 0.12) * Math.PI / 2)) * (1 - 0.82 * t ** 3)) / 2;
+      for (const e of [-1, 1]) { P.push(a[0] + b[0] * out + (dx / m) * w * e, a[1] + b[1] * out + (dy / m) * w * e, a[2] + b[2] * out + (dz / m) * w * e); const nx = b[0] + (dx / m) * e * 0.7, ny = b[1] + (dy / m) * e * 0.7, nz = b[2] + (dz / m) * e * 0.7; N.push(nx, ny, nz); U.push(e * 0.5 + 0.5, t + Math.floor(id) * 2); const dark = 0.55 + 0.45 * Math.min(1, t * 2.2); C.push(base.r * tone * dark * (1.0 + warm * 0.6), base.g * tone * dark, base.b * tone * dark * (1 - warm)); }
+      if (i) { const q = k0 + i * 2; I.push(q - 2, q - 1, q, q, q - 1, q + 1); }
+    }
+  }
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(U, 2)); g.setAttribute('color', new T.Float32BufferAttribute(C, 3)); g.setIndex(I);
+  const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, side: T.DoubleSide, envMapIntensity: 0.9, alphaToCoverage: true }); m.defines = { USE_UV: '' };
+  m.onBeforeCompile = (q) => { q.fragmentShader = q.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    float id = floor(vUv.y / 2.0), al = vUv.y - id * 2.0, n1 = fract(sin(floor(vUv.x * 9.0) * 12.9898 + id * 78.233) * 43758.5453), n2 = fract(sin(floor(vUv.x * 23.0) * 39.346 + id * 11.135) * 24634.6345);
+    diffuseColor.rgb *= 0.35 + 0.95 * n1 * n1 + 0.55 * n2; float tip = 0.74 + 0.26 * n1, a = (1.0 - smoothstep(tip - 0.1, tip, al)) * smoothstep(0.0, 0.12, al + 0.05 * n2) * smoothstep(0.0, 0.16, vUv.x) * smoothstep(1.0, 0.84, vUv.x); diffuseColor.a *= a; if (diffuseColor.a < 0.1) discard;`); };
+  m.onBeforeCompile = dull(m.onBeforeCompile, 0.35); m.customProgramCacheKey = () => 'own-locks'; const h = new T.Mesh(g, m); h.frustumCulled = false; return h;
+}
+
 // The star's own hair (tools/hair.py): a shape over the head with the hair of the family photo on it. A second, thinner coat of single hairs
 // over the first softens the outline and the edge.
 function ownHair(look) {
-  const M = look.mane, tint = new T.Color(look.hair), base = new T.Color('#30211a'), make = (out, cover) => {
+  const M = tousle(look.mane), tint = new T.Color(look.hair), base = new T.Color('#30211a'), make = (out, cover) => {
     const n = M.pos.length / 3, P = new Float32Array(M.pos.length); for (let i = 0; i < n * 3; i++) P[i] = M.pos[i] + M.nor[i] * out;
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(P, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(M.nor, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(M.uv, 2)); g.setIndex(M.index);
     const m = new T.MeshStandardMaterial({ map: M.map, color: look.hair === '#30211a' ? '#ffffff' : new T.Color(tint.r / base.r, tint.g / base.g, tint.b / base.b), bumpMap: M.map, bumpScale: 2.2, roughness: 0.62, side: T.DoubleSide, envMapIntensity: 0.35, alphaToCoverage: true });
     m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
-      float hairs = dot(texture2D(map, vMapUv * vec2(3.0, 0.35)).rgb, vec3(3.0)); diffuseColor.a = ${cover ? 'diffuseColor.a * smoothstep(CUT, CUT + 0.12, hairs) * smoothstep(5.0, 1.5, fwidth(vMapUv.x) * 2048.0)' : 'smoothstep(0.35, 0.65, diffuseColor.a)'}; if (diffuseColor.a < 0.06) discard;`.replaceAll('CUT', (0.4 + cover).toFixed(2))); };
+      float hairs = dot(texture2D(map, vMapUv * vec2(3.0, 0.35)).rgb, vec3(3.0)); diffuseColor.rgb *= 1.5; diffuseColor.a = ${cover ? 'diffuseColor.a * smoothstep(CUT, CUT + 0.12, hairs) * smoothstep(5.0, 1.5, fwidth(vMapUv.x) * 2048.0)' : 'smoothstep(0.35, 0.65, diffuseColor.a) * smoothstep(0.0, 0.05, vMapUv.y + 0.04 * hairs - mix(0.07, 0.19, smoothstep(0.24, 0.12, abs(vMapUv.x - 0.5))))'}; if (diffuseColor.a < 0.06) discard;`.replaceAll('CUT', (0.4 + cover).toFixed(2))); };
     m.onBeforeCompile = dull(m.onBeforeCompile, 0.35); m.customProgramCacheKey = () => 'own-hair' + cover; const h = new T.Mesh(g, m); h.frustumCulled = false; return h;
   };
-  return [make(0, 0), make(0.0016, 0.1), make(0.0034, 0.25)];
+  return [make(0, 0), locks(M, look)];
 }
 
 const BROWN = new T.Color('#6a4a38'); // beards are a little lighter than the hair

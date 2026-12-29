@@ -7,6 +7,7 @@
 // Places are metres on the chest of a 1.8 m body: x his left, y up, z ahead.
 import * as T from '../../vendor/three.js';
 import { Arms, hand, both, FREE, HOLD, LOW, TUCK } from './arms.js';
+import { FIST, FLAT as OPEN, RELAXED } from './grip.js';
 
 const { min, max, sin, cos, PI, acos, atan2, hypot, exp } = Math;
 const clamp = (v, a, b) => min(b, max(a, v)), ss = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -82,7 +83,7 @@ export class Skills extends Arms {
     const [q0, q1] = this.q, tw = TWIST(t), bow = BOW(t), sink = SINK(t);
     q0.setFromEuler(E.set(bow * 0.5, tw * 0.4, 0)); B.spine.quaternion.premultiply(q0); B.chest.quaternion.premultiply(q0.setFromEuler(E.set(bow * 0.5, tw * 0.6, 0)));
     if (sink > 0.001) this.crouch(sink);
-    if (m.mood) { m.mood.w = SMILE(t) * 0.3; m.mood.x = min(m.mood.x, speed > 3 ? 0.08 : -0.03); m.mood.z = min(m.mood.z, 0.2); } // lips together
+    if (m.mood) { m.mood.w = SMILE(t) * (speed > 3 ? 0 : 0.12); m.mood.x = min(m.mood.x, speed > 3 ? 0.34 : -0.12); m.mood.z = min(m.mood.z, 0.2); } // lips together
     g.updateMatrixWorld(true);
     // The ball
     const now = at(t), [, ax, p1] = this.v, held = this.place(now.c, p1), axis = this.way(now.a, ax), want = q1.setFromUnitVectors(Y, axis), air = AIR.find((f) => t >= f.from && t < f.to);
@@ -103,7 +104,11 @@ export class Skills extends Arms {
     this.watch(dt, this.rest ? 0 : EYES(t), SELL(t)); g.updateMatrixWorld(true);
     // While a ball is on its way the open hands follow it: they lean to the line it comes in on, more the nearer it is.
     const f = this.fly, c = f && !f.away && !f.foot ? ss(f.to - 0.5, f.to - 0.12, t) * (1 - ss(f.to - 0.07, f.to, t)) : 0, o = (this.toward ??= V(0, 0, 0)); if (c > 0) { this.m.bones.chest.worldToLocal(o.copy(this.ball)).sub(now.c); const l = o.length(); o.multiplyScalar((c * min(0.13, l * 0.22)) / (l || 1)); }
-    for (const S of ['L', 'R']) { const h = now[S]; if (c > 0) h.p.add(o); if (h.w > 0.003) this.reach(S, h, h, 0, h.w); }
+    const speedNow = SPEED(t); for (const S of ['L', 'R']) { const h = now[S]; if (c > 0) h.p.add(o);
+      // On the ball the palm lies on the leather; on its way to a catch the hand is open and closes as it arrives. A free hand is half closed, a running one a loose fist.
+      const free = h.w < 0.003, gap = this.v[9].copy(this.ball).sub(this.place(h.p, this.v[10])).length(), arriving = f && !f.away, on = free || h.air ? 0 : arriving ? ss(f.to - 0.05, f.to + 0.0, t) : f ? 0 : 1; this.hug ??= { c: this.ball, a: this.v[11], k: 1 }; this.hug.a.set(0, 1, 0).applyQuaternion(this.turn);
+      let curl = RELAXED, thumb = 0; if (!free) curl = this.reach(S, h, h, 0, h.w, on > 0 ? this.hug : null, on * ss(0.2, 0.9, h.w)); else { curl += (FIST - curl) * ss(2.5, 6, speedNow); this.keep = null; this.clear(S); }
+      if (!free) { const open = on < 1 ? 1 - on : 0; curl += (5 - curl) * open; thumb = Math.max(on, open) * h.w; } if (S === 'L' && t > 7.95 && t < 8.85) { curl = OPEN; thumb = 0.5; } this.fingers(dt, S, curl, thumb, 18); }
     this.view.around = CAMERA[0](t); this.view.far = CAMERA[1](t); this.view.look = CAMERA[2](t);
   }
   // Where boot and ball will meet; in the last moments, where the boot really is.

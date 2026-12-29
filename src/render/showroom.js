@@ -6,6 +6,7 @@ import { makePlayerMesh as makeSimple } from './body.js';
 import { Animator as SimpleAnimator } from './anim.js';
 import { makeSky, picture } from './stadium.js';
 import { makeBall } from './ball.js';
+import { Film } from './film.js';
 
 const { sin, cos, max, min, exp, tan, PI } = Math, CALM = matchMedia('(prefers-reduced-motion: reduce)');
 const loadStar = () => Promise.all([import('../star/body.js'), import('../star/anim.js'), import('../star/skills.js'), import('../star/look.js'), import('../star/looks.js'), import('../star/players.js')]).then(async ([body, anim, skills, look, looks, players]) => { await look.faceReady; return { make: body.makePlayerMesh, Animator: anim.Animator, Skills: skills.Skills, starLook: players.starLook, looks }; });
@@ -13,12 +14,13 @@ const loadStar = () => Promise.all([import('../star/body.js'), import('../star/a
 export class Showroom {
   constructor(renderer) {
     this.r = renderer; this.scene = new T.Scene(); this.cam = new T.PerspectiveCamera(26, 1, 0.1, 400); this.scene.background = new T.Color('#0a1122');
-    const { map } = makeSky(renderer); this.scene.environment = map; this.scene.environmentIntensity = 0.55; this.env = map;
-    const key = (this.key = new T.DirectionalLight('#fff1dd', 3.1)); key.castShadow = true; key.shadow.mapSize.setScalar(1024); Object.assign(key.shadow.camera, { left: -2, right: 2, top: 2.6, bottom: -1.4 }); key.shadow.bias = -0.0008; key.shadow.normalBias = 0.02; key.position.set(3.4, 3.6, 3.2);
-    const rim = new T.DirectionalLight('#e6eeff', 1.9), rim2 = new T.DirectionalLight('#bcd2ff', 1.1); rim.position.set(-4, 1.9, -1.2); rim2.position.set(-0.3, 1.8, -4); this.scene.add(key, rim, rim2, new T.HemisphereLight('#c8dcff', '#33502a', 0.95));
+    const { map } = makeSky(renderer); this.scene.environment = map; this.scene.environmentIntensity = 0.45; this.env = map;
+    const key = (this.key = new T.DirectionalLight('#fff0da', 4.0)); key.castShadow = true; key.shadow.mapSize.setScalar(1024); Object.assign(key.shadow.camera, { left: -2, right: 2, top: 2.6, bottom: -1.4 }); key.shadow.bias = -0.0008; key.shadow.normalBias = 0.02; key.position.set(3.9, 4.1, 1.9);
+    const rim = new T.DirectionalLight('#e6eeff', 1.9), rim2 = new T.DirectionalLight('#bcd2ff', 1.1); rim.position.set(-4, 1.9, -1.2); rim2.position.set(-0.3, 1.8, -4); this.scene.add(key, rim, rim2, new T.HemisphereLight('#c8dcff', '#33502a', 0.5));
     this.path = { value: new T.Vector2() }; this.far = { value: 5 }; this.backdrop = null; this.ground();
     this.ball = makeBall(); this.ball.visible = false; this.scene.add(this.ball);
     this.turn = 0; this.spin = 0; this.close = 0; this.closeNow = 0; this.shift = 0.22; this.play = true; this.slide = 0;
+    this.film = new Film(renderer); this.pace = { n: 0, t: 0 }; // the same television picture as in a match, while the device keeps up
     this.star = null; loadStar().then((s) => { this.star = s; if (this.want) this.show(...this.want); }).catch((e) => { console.warn('The close-up body did not load', e); this.star = false; if (this.want) this.show(...this.want); });
   }
   // The stadium out of focus behind him, and real grass that runs under his boots.
@@ -52,6 +54,7 @@ export class Showroom {
   }
   resize(w, h) { this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.w = w; this.h2 = h; }
   draw(dt) {
+    if (this.film.on && this.mesh && dt > 0) { const p = this.pace; if (++p.n > 20) p.t += min(dt, 0.2); if (p.n === 140 && p.t / 120 > 1 / 35) this.film.on = false; }
     const wide = this.cam.aspect > 1, still = !this.play || CALM.matches, k = this.skills; dt = min(dt, 0.05);
     this.turn += (this.spin - this.turn) * min(1, dt * 7); this.closeNow += ((this.play ? 0 : this.close) - this.closeNow) * min(1, dt * 4);
     if (k) {
@@ -66,7 +69,7 @@ export class Showroom {
     if (this.back) { const s = sin(a), c = cos(a), W = 170, size = 46; this.back.position.set(-40 * s, 4.4, -40 * c); this.back.rotation.y = a; this.back.scale.set(W, size * 0.5625, 1); this.backdrop.repeat.x = W / size; this.backdrop.offset.x = 0.5 - W / size / 2 - (a * 45) / size + 0.35 + this.slide / size; }
     // He stands beside the menu on a wide screen, above it on an upright one.
     if (wide) this.cam.setViewOffset(this.w, this.h2, -this.w * this.shift, 0, this.w, this.h2); else if (this.play) this.cam.setViewOffset(this.w, this.h2, 0, 0.215 * this.h2, this.w, this.h2); else this.cam.clearViewOffset();
-    this.r.render(this.scene, this.cam);
+    this.film.render(this.scene, this.cam);
   }
-  dispose() { this.mesh?.dispose(); this.ball.dispose(); this.env.dispose(); }
+  dispose() { this.film.dispose(); this.mesh?.dispose(); this.ball.dispose(); this.env.dispose(); }
 }
