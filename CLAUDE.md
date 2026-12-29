@@ -39,7 +39,7 @@ A 3D rugby league browser game for Joey and his friends, converted from the owne
 - The front-page catches: `caught()` in `src/star/skills.js`; the hands follow the ball in, meet it away from the body and give with it.
 - Play with friends: up to four, each on his own device, any mix of sides (`src/net/`, `src/ui/online.js`, copied from ComPete). It uses ComPete's online server, which only accepts pages from https://rayanstephan.github.io, so it works on https://rayanstephan.github.io/enjoey-rugby/ (GitHub Pages of this repository, public, updates on every push) and the play link sends people there. Everything in the match state must stay plain data and all chance must go through `rnd(m)`. Test with four pages against a local copy of the server (`wrangler dev`, `?server=http://localhost:8787`). Raise `GAME` in `protocol.js` when old copies could not play with new ones.
 - One player a device: the two-on-one-device choice was taken off the New match screen (the code is still there).
-- Joey's card uses his photo on the play link only (`packs/joey.json`, not in this repository because it is public). Without that file the card shows `img/joey-card.webp`, a picture of the 3D Joey.
+- Joey's card uses his photo, `packs/joey.json`, on both links. The owner said yes to having it on the public page and in this public repository (30 December 2026). Without that file the card shows `img/joey-card.webp`, a picture of the 3D Joey.
 - The play link is still private to the owner: nobody else can open it until he shares it from the page's share menu.
 - On phones the "low" quality setting is used: new grass and stands, but no television effect.
 
