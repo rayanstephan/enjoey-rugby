@@ -1,7 +1,8 @@
 // Menu screens. Each function fills the #menu element; `app` (main.js) holds the choices and moves between them.
 import { h, wipe } from './dom.js';
 import { badge } from './badge.js';
-import { playerPhoto } from './images.js';
+import { playerFace } from './playercard.js';
+export { cards } from './playercard.js';
 import { loadIndex, loadLeague, SKINS, teamName } from '../data/teams.js';
 import { DEFAULT_STAR } from '../data/joey.js';
 import { FORMATIONS } from '../sim/index.js';
@@ -75,7 +76,7 @@ export function lineup(app, el) {
   const f = app.opts.format, team = app.teams[0], line = app.lineup(0), slots = FORMATIONS[f];
   let pick = null; const pitch = h('div.pitch' + (f > 9 ? '.many' : '')), bench = h('div.bench');
   const x0 = Math.min(...slots.map((s) => s.x)), x1 = Math.max(...slots.map((s) => s.x)); // the shape fills the diagram, front row at the top
-  const chip = (p, small, at) => h('button.chip' + (p === pick ? '.on' : '') + (p.star ? '.star' : ''), { style: at, onclick: () => tap(p) }, playerPhoto(p), h('b', String(p.n)), h('span', p.star ? p.name : p.name.split(' ').slice(-1)[0]), small);
+  const chip = (p, small, at) => h('button.chip' + (p === pick ? '.on' : '') + (p.star ? '.star' : ''), { style: at, onclick: () => tap(p) }, playerFace(p, team), h('b', String(p.n)), h('span', p.star ? p.name : p.name.split(' ').slice(-1)[0]), small);
   const tap = (p) => {
     if (!pick || pick === p) pick = pick === p ? null : p;
     else {
@@ -100,7 +101,7 @@ export function lineup(app, el) {
     const all = [...team.squad, ...(app.opts.star ? [app.starInfo()] : [])], out = all.filter((p) => !line.some((q) => q.id === p.id)).sort((a, b) => b.overall - a.overall);
     wipe(bench, out.map((p) => chip(p, h('small', `${p.role}  ${p.overall}`))));
   };
-  wipe(el, h('div.panel.wide', h('header', back(app, 'setup'), h('h2', teamName(team)), h('button.small', { onclick: () => { app.setLineup(null); app.go('lineup'); } }, 'Reset')), h('p.note', 'Tap a player on the field, then someone to swap with.'), h('div.squad', pitch, bench))); draw();
+  wipe(el, h('div.panel.wide', h('header', back(app, 'setup'), h('h2', teamName(team)), h('button.small', { onclick: () => app.go('cards') }, 'Cards'), h('button.small', { onclick: () => { app.setLineup(null); app.go('lineup'); } }, 'Reset')), h('p.note', 'Tap a player on the field, then someone to swap with.'), h('div.squad', pitch, bench))); draw();
 }
 
 export function star(app, el) {

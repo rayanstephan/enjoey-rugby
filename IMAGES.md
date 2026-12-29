@@ -1,9 +1,10 @@
 # Your own pictures
 
-Put pictures here with exactly these names. `.png`, `.jpg` and `.webp` all work. Anything missing keeps the drawn badge, or shows no picture for a player.
+Put pictures here with exactly these names. `.png`, `.jpg` and `.webp` all work. All of it is optional: every team already has a drawn badge and every player a drawn card (Line-up, then Cards), made by the game itself. A picture you add here takes the drawing's place.
 
 - Logos: `logos/<team>.png`, square, about 256 x 256, see-through background if you can.
 - Players: `photos/<team>/<player>.png`, head and shoulders, about 256 x 256.
+- Joey's card: `photos/joey.png`, head and shoulders. His face on the field is separate and stays as it is.
 
 ## NRL
 
