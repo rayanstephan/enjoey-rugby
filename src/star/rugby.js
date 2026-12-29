@@ -82,7 +82,7 @@ export class Player extends Arms {
     this.drive(dt, s, real ? 0 : 1 - L, U); g.updateMatrixWorld(true); this.rest(dt, s, a || real);
     if (L > 0.05) this.floor(L);
     this.busy = !!a && type !== 'catch'; this.held = { L: 0, R: 0 }; this.ball(dt, s, U);
-    { const fast = ss(2.5, 6, s.speed); for (const S of ['L', 'R']) if (this.held[S] < 0.05 && !(this.out > 0.05)) { this.keep = null; const open = type === 'step' && a.kind === 'fend' || type === 'tackle' || type === 'hit' || type === 'dive' || type === 'getup'; this.fingers(dt, S, open ? 5 : RELAXED + (FIST - RELAXED) * fast, open ? 0.6 : 0, 10); if (!a && U < 0.3) this.clear(S); } }
+    { const fast = ss(2.5, 6, s.speed); for (const S of ['L', 'R']) if (this.held[S] < 0.05 && !(this.out > 0.05)) { this.keep = null; const open = type === 'step' && a.kind === 'fend' || type === 'tackle' || type === 'hit' || type === 'dive' || type === 'getup'; this.fingers(dt, S, open ? 5 : RELAXED + (FIST - RELAXED) * fast, open ? 0.6 : 0, 10); if (!a && U < 0.3) this.clear(S); this.limit(S); } }
     if (real && this.lies === 'face' && a.made && this.over) { B.hips.position.y += 0.13 * this.over; g.updateMatrixWorld(true); } // he lies across the man, not through him
   }
 

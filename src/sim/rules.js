@@ -1,5 +1,5 @@
 // The referee: sets and tackles, whistles, scoring, restarts and the clock.
-import { BALL_R, DRILL, POINTS, RULES, TIMES } from './constants.js';
+import { BALL_R, DRILL, DT, POINTS, RULES, TIMES } from './constants.js';
 import { clamp, dist, hyp, rnd } from './util.js';
 import { newBall } from './ball.js';
 import { pst } from './players.js';
@@ -236,6 +236,8 @@ export function awardTry(m, p) {
   }
 }
 export function runScore(m) {
+  // The ball rolls away from the scorer's feet while he gets up to celebrate.
+  { const b = m.ball, t = m.phaseT, d = dirOf(m, m.tryAt.team); if (b.owner < 0 && t < 1.9) { const v = t > 0.5 ? 1.7 * (1.8 - Math.min(1.8, t)) : 0; b.vx = d * v; b.vz = (m.tryAt.z > 0 ? -0.7 : 0.7) * v; b.x += b.vx * DT; b.z += b.vz * DT; } }
   if (m.phaseT < TIMES.score) return;
   if (m.over) return endPeriod(m);
   const P = m.pitch, { team, z } = m.tryAt, d = dirOf(m, team), back = P.ten * 1.3 + Math.abs(z) * 0.55;

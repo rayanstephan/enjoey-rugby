@@ -14,7 +14,7 @@ const clamp = (v, a, b) => min(b, max(a, v)), ss = (a, b, v) => { const t = clam
 const V = (x, y, z) => new T.Vector3(x, y, z), Y = V(0, 1, 0), X = V(1, 0, 0), G = 9.81;
 export const LENGTH = 21;
 
-const FEND = { ...TUCK, L: hand([0.27, 0.27, 0.5], [0.1, 0.92, 0.38], [-0.05, -0.25, 1]) };
+const FEND = { ...TUCK, L: hand([0.27, 0.3, 0.37], [0.0, 0.97, 0.22], [-0.12, -0.2, 0.97]) };
 const PALM = { c: V(-0.27, 0.06, 0.36), a: V(0.2, 0.95, 0.2).normalize(), L: hand([0.24, -0.02, 0.2], [-0.4, 0.2, 0.9], [-0.8, 0.5, 0]), R: hand([-0.27, -0.06, 0.27], [0.1, 0.15, 1], [0, 1, 0.1]) };
 const up = (p, y, z = 0) => ({ ...p, c: p.c.clone().add(V(0, y, z)), L: { ...p.L, p: p.L.p.clone().add(V(0, y, z)) }, R: { ...p.R, p: p.R.p.clone().add(V(0, y, z)) } });
 const HIGH = both([0.02, 0.5, 0.3], [0.1, 1, 0.15], 0.035), REACH = both([0.02, 0.47, 0.28], [0.1, 1, 0.15], 0.07);
@@ -107,7 +107,7 @@ export class Skills extends Arms {
     const speedNow = SPEED(t); for (const S of ['L', 'R']) { const h = now[S]; if (c > 0) h.p.add(o);
       // On the ball the palm lies on the leather; on its way to a catch the hand is open and closes as it arrives. A free hand is half closed, a running one a loose fist.
       const free = h.w < 0.003, gap = this.v[9].copy(this.ball).sub(this.place(h.p, this.v[10])).length(), arriving = f && !f.away, on = free || h.air ? 0 : arriving ? ss(f.to - 0.05, f.to + 0.0, t) : f ? 0 : 1; this.hug ??= { c: this.ball, a: this.v[11], k: 1 }; this.hug.a.set(0, 1, 0).applyQuaternion(this.turn);
-      let curl = RELAXED, thumb = 0; if (!free) curl = this.reach(S, h, h, 0, h.w, on > 0 ? this.hug : null, on * ss(0.2, 0.9, h.w)); else { curl += (FIST - curl) * ss(2.5, 6, speedNow); this.keep = null; this.clear(S); }
+      let curl = RELAXED, thumb = 0; if (!free) curl = this.reach(S, h, h, 0, h.w, on > 0 ? this.hug : null, on * ss(0.2, 0.9, h.w)); else { curl += (FIST - curl) * ss(2.5, 6, speedNow); this.keep = null; this.clear(S); this.limit(S); }
       if (!free) { const open = on < 1 ? 1 - on : 0; curl += (5 - curl) * open; thumb = Math.max(on, open) * h.w; } if (S === 'L' && t > 7.95 && t < 8.85) { curl = OPEN; thumb = 0.5; } this.fingers(dt, S, curl, thumb, 18); }
     this.view.around = CAMERA[0](t); this.view.far = CAMERA[1](t); this.view.look = CAMERA[2](t);
   }

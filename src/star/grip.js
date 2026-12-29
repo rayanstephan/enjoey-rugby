@@ -38,7 +38,9 @@ export function seat(ball, p, f, n, z) {
   let lo = 0, hi = 40; for (let i = 0; i < 26; i++) { const l = (lo + hi) / 2, y = (t0 * l) / A; if (abs(y) < 1 && r0 * l < R * bulge(y)) lo = l; else hi = l; }
   const y = clamp((t0 * lo) / A, -0.985, 0.985), r = R * bulge(y), q = max(0.03, 1 - y * y), d1 = (-1.2 * y * R * Math.pow(q, -0.4)) / A, d2 = ((-1.2 * R) / (A * A)) * (Math.pow(q, -0.4) + 0.8 * y * y * Math.pow(q, -1.4));
   N.copy(out).addScaledVector(ball.a, -d1).normalize(); F.copy(f).addScaledVector(N, -f.dot(N)); if (F.lengthSq() < 0.01) F.copy(ball.a); F.normalize();
-  round.crossVectors(ball.a, out).normalize(); const cb = F.dot(round) ** 2, k1 = 1 / (max(0.012, r) * sqrt(1 + d1 * d1)), k2 = min(40, -d2 / Math.pow(1 + d1 * d1, 1.5));
+  // The fingers lie further along than the palm, where the ball may be more pointed: they bend for the place they reach.
+  const y2 = clamp(y + (F.dot(ball.a) * 0.085 * z) / A, -0.93, 0.93), q2 = max(0.03, 1 - y2 * y2), e1 = (-1.2 * y2 * R * Math.pow(q2, -0.4)) / A, e2 = ((-1.2 * R) / (A * A)) * (Math.pow(q2, -0.4) + 0.8 * y2 * y2 * Math.pow(q2, -1.4));
+  round.crossVectors(ball.a, out).normalize(); const cb = F.dot(round) ** 2, k1 = 1 / (max(0.012, r) * sqrt(1 + d1 * d1)), bow = (g, h) => min(24, -h / Math.pow(1 + g * g, 1.5)), k2 = (bow(d1, d2) + 2 * bow(e1, e2)) / 3;
   p.copy(ball.c).addScaledVector(ball.a, y * A).addScaledVector(out, r).addScaledVector(N, DEEP * z).addScaledVector(F, -PALM * z); f.copy(F); n.copy(N).negate(); return clamp((k1 * cb + k2 * (1 - cb)) * z * 1.14 + 0.4, 3.4, 17);
 }
 // How far inside the ball (0 to 1) a place is, with a margin round the leather.

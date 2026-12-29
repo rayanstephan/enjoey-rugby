@@ -12,7 +12,10 @@ export const FREE = { L: hand([0.3, -0.2, 0.1], [0, -1, 0.2], [-1, 0, 0], 0), R:
 export const both = (c, a = [0, 0.45, 0.9], open = 0) => ({ c: V(...c), a: V(...a).normalize(),
   L: hand([c[0] + 0.135 + open, c[1] - 0.075, c[2] - 0.045], [-0.3, 0.62, 0.72], [-0.92, 0.3, -0.25]), R: hand([c[0] - 0.135 - open, c[1] - 0.075, c[2] - 0.045], [0.3, 0.62, 0.72], [0.92, 0.3, -0.25]) });
 export const HOLD = both([0, 0.02, 0.33]), LOW = both([0.02, -0.1, 0.33]);
-export const TUCK = { c: V(-0.272, -0.035, 0.1), a: V(0.16, 0.3, 0.94).normalize(), L: { ...FREE.L }, R: hand([-0.325, -0.07, 0.235], [0.62, 0.62, 0.45], [0.45, 0.35, -0.82]) };
+// Tucked: the forearm runs along the outside of the ball and the hand closes over its front end.
+export const TUCK = { c: V(-0.245, -0.055, 0.16), a: V(0.24, 0.24, 0.94).normalize(), L: { ...FREE.L }, R: hand([-0.325, -0.112, 0.215], [0.42, 0.3, 0.86], [0.78, 0.5, -0.4]) };
+// How far a wrist goes, in radians: towards the palm, back, and to either side.
+const IN = 0.66, BACK = 0.8, ASIDE = 0.36;
 
 export class Arms {
   constructor(mesh) { this.m = mesh; this.v = Array.from({ length: 16 }, () => V(0, 0, 0)); this.q = Array.from({ length: 8 }, () => new T.Quaternion()); this.mat = new T.Matrix4(); }
@@ -24,7 +27,7 @@ export class Arms {
   // upper arm and forearm must pass round the chest, not through it, so other ways are tried and the best one is moved to gently.
   elbow(S, side, o, d, l, A, C, pole, w) {
     const M = this.inv2 ??= new T.Matrix4(), chest = this.m.bones.chest, E = (this.el ??= { L: null, R: null }), a = this.e1 ??= V(0, 0, 0), b = this.e2 ??= V(0, 0, 0), q = this.e3 ??= V(0, 0, 0), g = this.e4 ??= V(0, 0, 0); M.copy(chest.matrixWorld).invert();
-    this.way(q.set(side * 0.55, -0.8, -0.2), q); const k = clamp((A * A + l * l - C * C) / (2 * A * l), -1, 1), up = A * k, out = A * Math.sqrt(1 - k * k);
+    { const b2 = this.back ?? 0, h2 = this.high ?? 0; this.way(q.set(side * (0.55 - 0.3 * b2 - 0.35 * h2), -0.8 + 0.42 * b2 - 0.2 * h2, -0.2 - 0.7 * b2 + 0.2 * h2), q).normalize(); } /* with the ball tucked the elbow goes back */ const k = clamp((A * A + l * l - C * C) / (2 * A * l), -1, 1), up = A * k, out = A * Math.sqrt(1 - k * k);
     a.set(0, 1, 0).applyQuaternion(chest.getWorldQuaternion(this.q[7])); a.addScaledVector(d, -a.dot(d)); if (a.lengthSq() < 1e-4) a.set(0, 0, 1).addScaledVector(d, -d.z); a.normalize(); b.crossVectors(d, a);
     let best = 0, cost = 1e9; const near = E[S];
     for (let i = 0; i < 24; i++) {
@@ -40,6 +43,20 @@ export class Arms {
     // Reaching across the body brings the shoulder forward with it.
   }
 
+  // Keeps the bend of a wrist to what a wrist can do. A free hand turns back towards the line of the forearm; a hand on the ball also slides
+  // round it, so that the palm stays on the leather. d: comes in as the direction from shoulder to wrist, goes out as the whole way there.
+  wrist(o, d, l, A, C, pole, want, f, n, ball, on, s) {
+    const e = this.w1 ??= V(0, 0, 0), t = this.w2 ??= V(0, 0, 0), p2 = this.w3 ??= V(0, 0, 0), f2 = this.w4 ??= V(0, 0, 0), n2 = this.w5 ??= V(0, 0, 0);
+    for (let i = 0; i < 6; i++) {
+      n.addScaledVector(f, -n.dot(f)).normalize(); d.copy(want).sub(o); l = clamp(d.length(), 0.12, (A + C) * 0.995); d.normalize(); t.copy(pole).addScaledVector(d, -pole.dot(d)).normalize(); const k = clamp((A * A + l * l - C * C) / (2 * A * l), -1, 1);
+      e.copy(d).multiplyScalar(l - A * k).addScaledVector(t, -A * Math.sqrt(1 - k * k)).normalize(); t.crossVectors(f, n); // the forearm; across the hand
+      const flex = Math.atan2(-e.dot(n), e.dot(f)), dev = Math.asin(clamp(e.dot(t), -1, 1)), a = flex > IN ? flex - IN : flex < -BACK ? flex + BACK : 0, b = dev > ASIDE ? dev - ASIDE : dev < -ASIDE ? dev + ASIDE : 0; if (Math.abs(a) + Math.abs(b) < 0.02) break;
+      f2.copy(f); f.multiplyScalar(cos(a)).addScaledVector(n, -sin(a)); n.multiplyScalar(cos(a)).addScaledVector(f2, sin(a)); f.multiplyScalar(cos(b)).addScaledVector(t, sin(b)).normalize();
+      if (ball) { p2.copy(want).addScaledVector(f2, -a * 0.1 * ball.k); f2.copy(f); n2.copy(n); seat(ball, p2, f2, n2, s); want.lerp(p2, on); f.lerp(f2, on).normalize(); n.lerp(n2, on).normalize(); }
+    }
+    d.copy(want).sub(o);
+  }
+
   // How the fingers of a hand are: curl (one over the radius they follow), thumb out 0 to 1. Changes flow.
   fingers(dt, S, curl, thumb, fast = 16) { const g = this.m.grasp?.[S]; if (!g) return; const k = 1 - Math.exp(-dt * fast); g.x += (curl - g.x) * k; g.y += (thumb - g.y) * k; }
   // A free arm swings past shirt and shorts, not through them: when wrist or fingers come inside, the arm opens a little.
@@ -51,15 +68,24 @@ export class Arms {
     ax.set(0, 0, 1).applyQuaternion(B.chest.getWorldQuaternion(this.q[7])); const arm = B['arm' + S], q = this.q[6]; arm.parent.getWorldQuaternion(q).invert(); ax.applyQuaternion(q); arm.quaternion.premultiply(q.setFromAxisAngle(ax, side * a[S])); arm.updateMatrixWorld(true);
   }
 
+  // The same limit for a hand that nothing holds: recordings and hand-made poses can fold it further than a wrist goes.
+  limit(S) {
+    if (this.el) this.el[S] = null; // the next reach chooses its elbow afresh
+    const h = this.m.bones['hand' + S], side = S === 'L' ? 1 : -1, q = h.quaternion, f = (this.l1 ??= V(0, 0, 0)).set(0, -1, 0).applyQuaternion(q), n = (this.l2 ??= V(0, 0, 0)).set(-side, 0, 0).applyQuaternion(q), t = (this.l3 ??= V(0, 0, 0)).crossVectors(f, n), g = this.l4 ??= V(0, 0, 0);
+    const flex = Math.atan2(n.y, -f.y), dev = Math.asin(clamp(-t.y, -1, 1)), a = flex > IN ? flex - IN : flex < -BACK ? flex + BACK : 0, b = dev > ASIDE ? dev - ASIDE : dev < -ASIDE ? dev + ASIDE : 0; if (Math.abs(a) + Math.abs(b) < 0.01) return;
+    g.copy(f); f.multiplyScalar(cos(a)).addScaledVector(n, -sin(a)); n.multiplyScalar(cos(a)).addScaledVector(g, sin(a)); f.multiplyScalar(cos(b)).addScaledVector(t, sin(b)).normalize(); n.addScaledVector(f, -n.dot(f)).normalize();
+    f.negate(); n.multiplyScalar(-side); this.mat.makeBasis(n, f, t.crossVectors(n, f)); q.setFromRotationMatrix(this.mat); h.updateMatrixWorld(true);
+  }
+
   // Two bones and an elbow: puts wrist and palm where they belong, and mixes that with the recorded arm by w. ball: { c, a, k } to
   // seat the palm on (grip.js), on: how firmly, 0 to 1. Returns the curl for the fingers.
   reach(S, h, j, k, w, ball = null, on = 1) {
     let curl = RELAXED; this.keep = ball;
     const B = this.m.bones, side = S === 'L' ? 1 : -1, arm = B['arm' + S], fore = B['fore' + S], hnd = B['hand' + S], [, , , , , , , o, d, pole, y, z] = this.v, [, , , qa, qb, qh, inv, qf] = this.q, s = this.m.size;
-    const A = fore.position.length() * s, C = hnd.position.length() * s; arm.getWorldPosition(o); this.place(d.lerpVectors(h.p, j.p, k), d); const ff = this.way((this.f0 ??= V(0, 0, 0)).lerpVectors(h.f, j.f, k).normalize(), this.f0), nn = this.way((this.n0 ??= V(0, 0, 0)).lerpVectors(h.n, j.n, k).normalize(), this.n0);
+    const A = fore.position.length() * s, C = hnd.position.length() * s; arm.getWorldPosition(o); d.lerpVectors(h.p, j.p, k); this.back = ball ? clamp((d.x * side - 0.24) / 0.07, 0, 1) * clamp((0.32 - d.z) / 0.1, 0, 1) : 0; this.high = clamp((d.y - 0.1) / 0.12, 0, 1); this.place(d, d); const ff = this.way((this.f0 ??= V(0, 0, 0)).lerpVectors(h.f, j.f, k).normalize(), this.f0), nn = this.way((this.n0 ??= V(0, 0, 0)).lerpVectors(h.n, j.n, k).normalize(), this.n0);
     if (ball && on > 0) { const p2 = (this.p2 ??= V(0, 0, 0)).copy(d), f2 = (this.f2 ??= V(0, 0, 0)).copy(ff), n2 = (this.n2 ??= V(0, 0, 0)).copy(nn); const away = p2.clone().addScaledVector(ff, 0.056 * s).addScaledVector(nn, 0.03 * s).distanceTo(ball.c) / ball.k; on *= 1 - clamp((away - 0.19) / 0.07, 0, 1); const c2 = seat(ball, p2, f2, n2, s); d.lerp(p2, on); ff.lerp(f2, on).normalize(); nn.lerp(n2, on).normalize(); curl += (c2 - curl) * on; }
-    d.sub(o); const l = clamp(d.length(), 0.12, (A + C) * 0.995); d.normalize();
-this.elbow(S, side, o, d, l, A, C, pole, w);
+    const want = (this.g1 ??= V(0, 0, 0)).copy(d); d.sub(o); let l = clamp(d.length(), 0.12, (A + C) * 0.995); d.normalize();
+    this.elbow(S, side, o, d, l, A, C, pole, w); this.wrist(o, d, l, A, C, pole, want, ff, nn, ball && on > 0.02 ? ball : null, on, s); l = clamp(d.length(), 0.12, (A + C) * 0.995); d.normalize(); pole.addScaledVector(d, -pole.dot(d)).normalize();
     const lift = acos(clamp((A * A + l * l - C * C) / (2 * A * l), -1, 1)), bend = PI - acos(clamp((A * A + C * C - l * l) / (2 * A * C), -1, 1));
     y.copy(d).multiplyScalar(cos(lift)).addScaledVector(pole, sin(lift)).normalize(); // along the upper arm
     z.copy(d).addScaledVector(y, -d.dot(y)).normalize(); y.negate(); const x = o.crossVectors(y, z); this.mat.makeBasis(x, y, z); qa.setFromRotationMatrix(this.mat);
