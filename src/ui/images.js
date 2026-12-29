@@ -6,8 +6,8 @@ const load = (url) => new Promise((ok) => { const i = new Image(); i.onload = ()
 const packs = new Map(), pack = (name) => { if (!packs.has(name)) packs.set(name, fetch(new URL(`../../packs/${name}.json`, import.meta.url)).then((r) => (r.ok ? r.json() : {})).catch(() => ({}))); return packs.get(name); }; // tools/pack-images.py makes them
 function find(path) { // the address of the picture, or null; each one is looked for only once: in its pack, then as a file of its own
   if (!found.has(path)) found.set(path, (async () => {
-    const [kind, a, b] = path.split('/'), own = kind === 'logos' ? (await pack('logos'))[a] : b ? (await pack(a))[b] : null; if (own) return own;
-    for (const e of b ? ['jpg', 'png', 'webp'] : EXT) { const u = await load(new URL(`../../${path}.${e}`, import.meta.url).href); if (u) return u; } return null;
+    const [kind, a, b] = path.split('/'), own = kind === 'logos' ? (await pack('logos'))[a] : b ? (await pack(a))[b] : (await pack(a))[a]; if (own) return own;
+    for (const e of b ? ['jpg', 'png', 'webp'] : EXT) { const u = await load(new URL(`../../${path}.${e}`, import.meta.url).href); if (u) return u; } return b ? null : new URL('../../img/joey-card.webp', import.meta.url).href;
   })());
   return found.get(path);
 }

@@ -6,7 +6,8 @@ Read this first, then `SPEC.md` (the full build contract: pitch, rules, match st
 A 3D rugby league browser game for Joey and his friends, converted from the owner's soccer game ComPete (`rayanstephan/compete`). Plain JavaScript modules, no build step, three.js only.
 
 - **Play link (what people use):** https://claude.ai/artifact/AD8z1czKvi4gCKxUrThxZH (Claude artifact "EnJoey Rugby")
-- **Code:** this private repository, `main` branch.
+- **Friends link (online play):** https://rayanstephan.github.io/enjoey-rugby/ (public web page, updates by itself on every push)
+- **Code:** this repository (public on 30 December 2026), `main` branch.
 - **Pushing here does NOT change the play link.** After a change, also update the artifact with the changed files (`publish_files`, same paths as here; leave out dev/, tests/, tools/ and the .md files).
 
 ## Owner's decisions
@@ -31,11 +32,20 @@ A 3D rugby league browser game for Joey and his friends, converted from the owne
 - Pictures (commit db893d7, added by the owner with another assistant): 60 logos and 685 player photos; sources in `IMAGE-SOURCES.md`. The photos are mostly CC BY-SA, so the credits must stay in the game: Credits screen, from `data/image-credits.json`. If photos change, rebuild that file from `IMAGE-SOURCES.md`, run `python3 tools/pack-images.py`, and put the changed `packs/*.json` on the play link (the play link has the packs, not `logos/` and `photos/`). Left off the play link because the crop missed the player: kitione-kautoga (eels), jahrome-hughes, liam-henry (panthers), jayden-brailey, daniel-tupou. Anything without a picture shows the drawn badge (`src/ui/emblems.js`) or card (`src/ui/playercard.js`).
 - Tackles, falls, get-ups and scrums are recordings of real people (30 December 2026): `assets/takes.json`, made by `tools/mocap/takes.py` from the CMU library (credited on the Credits screen). `take()` in `src/star/rugby.js` picks the recording; `contact()` in `src/render/view.js` puts a tackler's arms round the runner and binds the scrum. `act.back` = taken from behind (falls on his front), `act.on` = who a tackler has hold of.
 - In goal: every touch button says TOUCH DOWN (input mode `ingoal`) and grounds the ball at once; left alone a person has 1 second, or none with a defender within 3.2 m (`TIMES.autoGroundHuman`). A runner caught over the line nearly always gets the ball down. In Full rules the Bunker may still check a close one (up to about 4 seconds).
-- Joey's card uses his photo, `photos/joey.png`: on the play link only. Left out of GitHub on 30 December 2026 because the repository was public; add it once it is private again.
+- Sound (30 December 2026): `src/audio/sound.js` plays recordings (`sound/match.json`: crowd, kicks, whistle, posts) and the music (`sound/music.json`, ComPete's menu tune: menus, run-out, tries, breaks). It asks iPhones to play even on silent. Everything is mp3 as text in JSON, because the play link does not hand out mp3. Credits: `sound/CREDITS.md` and the Credits screen.
+- Commentator: an Australian man (speaker p374 of the VCTK Corpus, CC BY 4.0, credit must stay) recorded by `tools/voice/record.py` into `sound/voice/` (`lines.json` and one file a team with every surname). Words: `tools/voice/script.json`; how to say names: `tools/voice/names.json`. A new squad needs `record.py <team-id>`. `src/audio/commentary.js` decides what he says.
+- Cameras: `look` in the settings: `behind` (the default, asked for by the owner with a picture of a console game: high behind his team, the whole line in view), `side`, `top`. View button in a match, and on the Controls screen. `view.js` `up2()` / `steer()` turn the stick to match the view.
+- Bodies: `solid()` in `src/star/body.js` gives every player a league build by position (`BUILD` in `players.js`); before this only Joey had one. `rugby.js`: `drive()` (lean, knees, shoulders at speed), `rest()` (hands on hips or knees), `await()` (hands go out to a pass).
+- The front-page catches: `caught()` in `src/star/skills.js`; the hands follow the ball in, meet it away from the body and give with it.
+- Play with friends: up to four, each on his own device, any mix of sides (`src/net/`, `src/ui/online.js`, copied from ComPete). It uses ComPete's online server, which only accepts pages from https://rayanstephan.github.io, so it works on https://rayanstephan.github.io/enjoey-rugby/ (GitHub Pages of this repository, public, updates on every push) and the play link sends people there. Everything in the match state must stay plain data and all chance must go through `rnd(m)`. Test with four pages against a local copy of the server (`wrangler dev`, `?server=http://localhost:8787`). Raise `GAME` in `protocol.js` when old copies could not play with new ones.
+- One player a device: the two-on-one-device choice was taken off the New match screen (the code is still there).
+- Joey's card uses his photo on the play link only (`packs/joey.json`, not in this repository because it is public). Without that file the card shows `img/joey-card.webp`, a picture of the 3D Joey.
 - The play link is still private to the owner: nobody else can open it until he shares it from the page's share menu.
 - On phones the "low" quality setting is used: new grass and stands, but no television effect.
 
 ## To do
+- Listen to the commentator on a real phone: his words were checked by speech recognition, but nobody has heard him yet. Same for how odd surnames sound.
+- Online play was tested with four browser pages on one computer, not yet over the internet between phones.
 - Try the realistic players on a real phone (speed with 26 of them has only been measured on a computer).
 - Passes, the play-the-ball and the dummy half's pick-up are still made by hand, joint by joint.
 - Blind test with fresh reviewers: unlabelled screenshots against a real game; fix what gives it away.

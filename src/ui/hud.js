@@ -10,7 +10,7 @@ const PLAY = { 1: 'Hit-up', 2: 'Far side', 3: 'Near side', 4: 'Inside ball', 5: 
 const SEEN = 'try conversion penaltygoal field penalty sixagain touch 4020 2040 knockon forward scrum handover heldup sinbin twenty dropout golden goal nogoal fire half full'.split(' '); // referee calls that have an event of their own
 
 export class Hud {
-  constructor(el, onPause) { this.el = el; this.onPause = onPause; }
+  constructor(el, onPause, onLook) { this.onLook = onLook; this.el = el; this.onPause = onPause; }
   start(teams, kits, infoOf, humans = 1) {
     this.infoOf = infoOf; this.kits = kits; this.sides = teams.map((t, i) => { const k = kits[i]; return h('span.side', h('i', { style: { background: `linear-gradient(90deg, ${k.shirt} 50%, ${k.pattern === 'plain' ? k.shorts : k.shirt2} 50%)` } }), t.short); });
     this.score = h('b.nums', '0 – 0'); this.clock = h('span.clock', '1′'); this.count = h('div.count'); this.cap = h('div.caption', { role: 'status' });
@@ -19,7 +19,7 @@ export class Hud {
     this.who = h('div.who', this.name, h('div.stam', this.stam), this.turboBar, this.power);
     this.name2 = h('strong'); this.who2 = h('div.who2', this.name2); this.two = humans > 1; this.who2.classList.toggle('on', this.two);
     this.replayTag = h('div.replaytag', 'REPLAY'); this.bkCheck = h('span'); this.bkCall = h('span'); this.bkVerdict = h('strong.verdict'); this.bunkerBox = h('div.bunker', h('b', 'THE BUNKER'), this.bkCheck, this.bkCall, this.bkVerdict);
-    wipe(this.el, h('div.top', h('div.toprow', h('div.board', this.sides[0], this.score, this.sides[1], this.clock), this.count), this.cap), h('button.pausebtn', { onclick: this.onPause, 'aria-label': 'Pause' }, h('i'), h('i')), this.who, this.who2, this.banner, this.flash, this.kickBox, this.bunkerBox, this.replayTag, this.hint);
+    wipe(this.el, h('div.top', h('div.toprow', h('div.board', this.sides[0], this.score, this.sides[1], this.clock), this.count), this.cap), h('button.pausebtn', { onclick: this.onPause, 'aria-label': 'Pause' }, h('i'), h('i')), h('button.lookbtn', { onclick: () => this.onLook?.(), 'aria-label': 'Change the camera view' }, 'View'), this.who, this.who2, this.banner, this.flash, this.kickBox, this.bunkerBox, this.replayTag, this.hint);
     this.drillName = h('strong'); this.drillRound = h('span'); this.dots = h('div.dots'); this.drillBox = h('div.drillbox', this.drillName, this.drillRound, this.dots); this.dr = []; this.dotKey = '';
     this.toprow = this.el.querySelector('.toprow'); this.toprow?.append(this.drillBox); // a drill shows its round and dots where the tackle count sits
     this.teams = teams; this.last = {}; this.capT = this.bigT = this.flashT = this.flashAge = 0; this.queue = []; this.el.classList.add('show');

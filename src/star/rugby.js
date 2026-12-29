@@ -22,6 +22,7 @@ const SHARE = { pass: [0, 1], tackle: [1, 1], hit: [1, 1], dive: [1, 1], tackled
 const CLIPS = { flex: { clip: 'roar' }, slide: { clip: 'knees', from: 1.05, origin: [1.72, 4.95], travel: 0.5 }, leap: { clip: 'fly', travel: 0.5 } };
 // Going to ground and getting up are recordings too. slow: seconds he fights to stay up first; rate: how much faster than recorded.
 const FALLS = { slip: { rate: 1.55, down: 'back' }, sitback: { rate: 1.5, down: 'back' }, flat: { rate: 1.35, down: 'face' } };
+const XA = new T.Vector3(1, 0, 0), YA = new T.Vector3(0, 1, 0);
 const share = (a) => !a || (a.type === 'celebrate' && CLIPS[a.style]) ? [0, 0] : a.clip ? [0, 0] : a.type === 'celebrate' && (a.style ?? 'plane') === 'plane' ? [0, a.t < 2.2 ? 0.85 : 1] : a.type === 'catch' ? (a.high ? [1, 1] : [0, 1]) : a.type === 'step' ? (a.kind === 'fend' || a.kind === 'dummy' ? [0, 1] : [1, 1]) : SHARE[a.type] ?? [0, 0];
 
 function skeleton(scale) { // the bones render/anim.js works on, without a body
@@ -77,10 +78,45 @@ export class Player extends Arms {
     const L = this.legs, U = Math.max(this.top, L);
     if (L) { for (const j of LOW) B[j].quaternion.slerp(D.bones[j].quaternion, L); const h = B.hips.position, d = D.bones.hips.position; h.x += (d.x - h.x) * L; h.y += (d.y * this.hip - h.y) * L; h.z += (d.z - h.z) * L; }
     if (U) { for (const j of TOP) B[j].quaternion.slerp(D.bones[j].quaternion, U); for (const j of CLAV) B[j].quaternion.slerp(NONE, U * 0.7); }
-    g.updateMatrixWorld(true);
+    this.drive(dt, s, real ? 0 : 1 - L, U); g.updateMatrixWorld(true); this.rest(dt, s, a || real);
     if (L > 0.05) this.floor(L);
-    this.ball(dt, s, U);
+    this.busy = !!a && type !== 'catch'; this.ball(dt, s, U);
     if (real && this.lies === 'face' && a.made && this.over) { B.hips.position.y += 0.13 * this.over; g.updateMatrixWorld(true); } // he lies across the man, not through him
+  }
+
+  // Running hard. The recorded runs are slower than a match, so at speed he leans into it, lifts his knees, folds the trailing leg
+  // and turns his shoulders against his hips.
+  drive(dt, s, k, U) {
+    const B = this.m.bones, v = s.speed / this.m.size, want = ss(3.6, 7.2, v) * (s.forward > 0.6 * s.speed ? 1 : 0) * k; this.hard = (this.hard ?? 0) + (want - (this.hard ?? 0)) * (1 - Math.exp(-dt * 6)); const d = this.hard; this.sway = B.legR.quaternion.x - B.legL.quaternion.x; if (d < 0.01) return;
+    const X = (b, a) => b.quaternion.multiply(this.q[6].setFromAxisAngle(XA, a)), low = this.low ??= { L: 0, R: 0 }, up = 1 - U, sw = this.sway;
+    B.spine.quaternion.premultiply(this.q[6].setFromAxisAngle(XA, 0.13 * d)); B.chest.quaternion.premultiply(this.q[6].setFromAxisAngle(XA, 0.09 * d)); X(B.neck, -0.1 * d); X(B.head, -0.09 * d);
+    B.chest.quaternion.multiply(this.q[6].setFromAxisAngle(YA, -sw * 0.3 * d * (s.carrying ? 0.7 : up)));
+    this.m.group.updateMatrixWorld(true);
+    for (const S of ['L', 'R']) { const h = B['foot' + S].getWorldPosition(this.t1).y - this.m.dims.ankle, w = ss(0.1, 0.36, h) * d; low[S] += (w - low[S]) * (1 - Math.exp(-dt * 26)); const lift = low[S], front = clamp(-B['leg' + S].quaternion.x * 3, 0, 1); X(B['leg' + S], -0.34 * lift * (0.35 + 0.65 * front)); X(B['shin' + S], 0.42 * lift * (1 - 0.5 * front)); }
+  }
+  // Play has stopped: some stand with their hands on their hips, some bend over with their hands on their knees, getting their breath back. The rest stand as recorded.
+  rest(dt, s, busy) {
+    this.quiet = s.speed < 0.35 && !busy && !s.carrying && !s.guard ? (this.quiet ?? 0) + dt : 0; const kind = this.seed < 0.34 ? 1 : this.seed < 0.52 ? 2 : 0, on = kind && this.quiet > 0.7 + this.seed * 2 ? 1 : 0; this.easy = (this.easy ?? 0) + (on - (this.easy ?? 0)) * (1 - Math.exp(-dt * (on ? 3.5 : 9))); const k = this.easy; if (k < 0.01) return;
+    const B = this.m.bones, puff = Math.sin((this.breath = (this.breath ?? 0) + dt * (2.6 + 2.2 * (1 - (s.stamina ?? 1))))) * 0.025;
+    if (kind === 2) { B.spine.quaternion.multiply(this.q[6].setFromAxisAngle(XA, (0.42 + puff) * k)); B.chest.quaternion.multiply(this.q[6].setFromAxisAngle(XA, 0.3 * k)); B.neck.quaternion.multiply(this.q[6].setFromAxisAngle(XA, -0.3 * k)); for (const S of ['L', 'R']) { B['leg' + S].quaternion.multiply(this.q[6].setFromAxisAngle(XA, -0.3 * k)); B['shin' + S].quaternion.multiply(this.q[6].setFromAxisAngle(XA, 0.42 * k)); B['foot' + S].quaternion.multiply(this.q[6].setFromAxisAngle(XA, -0.12 * k)); } this.m.group.updateMatrixWorld(true); this.floor(1); }
+    else B.chest.quaternion.multiply(this.q[6].setFromAxisAngle(XA, puff * k));
+    this.m.group.updateMatrixWorld(true);
+    for (const S of ['L', 'R']) {
+      const x = S === 'L' ? 1 : -1, h = this.hold[S];
+      if (kind === 1) { B.hips.localToWorld(h.p.set(0.185 * x, 0.075, 0.015)); B.chest.worldToLocal(h.p); h.f.set(-0.35 * x, -0.55, 0.75).normalize(); h.n.set(-0.85 * x, -0.3, 0.1).normalize(); }
+      else { B['shin' + S].localToWorld(h.p.set(0.02 * x, 0.06, 0.1)); B.chest.worldToLocal(h.p); h.f.set(-0.15 * x, -0.9, -0.1).normalize(); h.n.set(-0.2 * x, -0.1, -1).normalize(); }
+      this.reach(S, h, h, 0, k);
+    }
+  }
+
+  // A ball is on its way to him: both hands go out to it, the nearer it is the further. at: the ball, in the world, or null.
+  await(dt, at, near) {
+    this.out = (this.out ?? 0) + ((at ? near : 0) - (this.out ?? 0)) * (1 - Math.exp(-dt * (at ? 14 : 10))); const met = (this.met ??= V(0, 0, 0.4)); if (this.out < 0.02) return;
+    if (at) { const p = this.m.group.worldToLocal(this.t1.copy(at)); this.twist = (this.twist ?? 0) + (clamp(Math.atan2(p.x, p.z), -1.25, 1.25) - (this.twist ?? 0)) * (1 - Math.exp(-dt * 12)); }
+    { const B = this.m.bones, y = (this.twist ?? 0) * this.out; B.spine.quaternion.multiply(this.q[6].setFromAxisAngle(YA, y * 0.3)); B.chest.quaternion.multiply(this.q[6].setFromAxisAngle(YA, y * 0.34)); B.head.quaternion.multiply(this.q[6].setFromAxisAngle(YA, y * 0.25)); this.m.group.updateMatrixWorld(true); } // shoulders and eyes turn to a ball that comes from behind
+    if (at) { const p = this.m.bones.chest.worldToLocal(this.t1.copy(at)); p.y -= 0.05; p.z = Math.max(p.z, 0.12); const l = p.length() || 1; p.multiplyScalar(Math.min(0.5, l) / l); p.x = clamp(p.x, -0.36, 0.36); p.y = clamp(p.y, -0.3, 0.62); p.z = Math.max(p.z, 0.26); met.lerp(p, 1 - Math.exp(-dt * 16)); }
+    const open = 0.03 + 0.06 * (1 - near); for (const S of ['L', 'R']) { const x = S === 'L' ? 1 : -1, h = this.hold[S], up = ss(0.1, 0.4, met.y); h.p.set(met.x + x * (0.135 * GRIP + open), met.y - 0.075, met.z - 0.045); h.f.set(-0.2 * x, 0.62 + up * 0.3, 0.72 - up * 0.5).normalize(); h.n.set(-0.92 * x, 0.3, -0.05).normalize(); this.reach(S, h, h, 0, this.out); }
+    this.fresh = this.clock ?? 0;
   }
 
   // Boots stand on the grass: neither in it nor, when he should be standing, above it.
@@ -92,15 +128,18 @@ export class Player extends Arms {
 
   // Where the ball is while it is his, and his hands on it.
   ball(dt, s, U) {
-    const H = this.hand, D = this.dummy, a = s.act; this.grip += ((s.carrying ? 1 : 0) - this.grip) * (1 - Math.exp(-dt * (s.carrying ? 22 : 12))); if (!s.carrying) return;
+    const H = this.hand, D = this.dummy, a = s.act; this.grip += ((s.carrying ? 1 : 0) - this.grip) * (1 - Math.exp(-dt * (s.carrying ? 22 : 12))); this.clock = (this.clock ?? 0) + dt; if (!s.carrying) { this.had = false; return; }
+    if (!this.had) { this.had = true; this.took = this.clock - (this.fresh ?? -9) < 0.25 ? this.clock : -9; if (this.took > 0) this.grip = Math.max(this.grip, this.out ?? 0); this.out = 0; }
     const t = ss(0.15, 0.85, H.tuck), k = TUCKS[H.arm > 0 ? 'L' : 'R'], c = this.c, axis = this.a, kick = a?.type === 'kick';
     D.group.updateMatrixWorld(true); this.turn = H.socket(this.pos, this.dir, 0); // where the hand-made pose has it
     c.copy(HOLD.c); axis.copy(HOLD.a);
     if (U > 0.01) { // the same place on the visible chest
       const q = this.t1.copy(this.pos); D.bones.chest.worldToLocal(q).add(this.shift); q.z = Math.max(q.z, 0.2); c.lerp(q, U); axis.lerp(this.t2.copy(this.dir).transformDirection(this.inv.copy(D.bones.chest.matrixWorld).invert()), U).normalize();
     }
+    if (!a && this.sway) { c.z += this.sway * 0.05; c.x += this.sway * 0.025; c.y += Math.abs(this.sway) * 0.03 - 0.01; } // the ball rides with his stride
     if (kick) c.lerp(this.t1.set(s.left ? 0.07 : -0.07, -0.06, 0.42), ss(0, 0.12, a.t));
     c.lerp(k.c, t); axis.lerp(k.a, t).normalize();
+    const give = 1 - ss(0, 0.26, this.clock - this.took); if (give > 0 && this.met) c.lerp(this.met, give); // it is taken where the hands met it, then drawn in
     const pos = this.place(c, this.pos), dir = this.way(axis, this.dir);
     const free = Math.max(H.toFoot, H.toFloor); if (H.toFoot > 0) pos.lerp(this.m.bones['foot' + (s.left ? 'L' : 'R')].localToWorld(this.t1.set(0, 0.07, 0.17)), H.toFoot);
     if (H.toFloor > 0) {

@@ -115,6 +115,7 @@ function faceMix(info) {
 const bell = (v, a, b, s) => step01(a - s, a + s, v) * (1 - step01(b - s, b + s, v));
 function fill(look, p, i) {
   const x = p[i], y = p[i + 1], z = p[i + 2], ax = Math.abs(x), W = look.wide, b = look.build ?? 0;
+  if (!W) return solid(p, i, b);
   if (y > W[0][0] && y < W[W.length - 1][0] && z > -0.075) {
     let k = 1; while (W[k][0] < y) k++; const t = (y - W[k - 1][0]) / (W[k][0] - W[k - 1][0]), u = t * t * (3 - 2 * t), d = W[k - 1][1] + (W[k][1] - W[k - 1][1]) * u, have = W[k - 1][2] + (W[k][2] - W[k - 1][2]) * u, edge = step01(0.3 * have, have, ax) * step01(-0.075, -0.03, z); // the ears go out with the cheeks
     p[i] += Math.sign(x) * d * edge; p[i + 2] += d * 0.35 * step01(0.015, 0.045, ax) * step01(0.03, 0.09, z);
@@ -126,12 +127,23 @@ function fill(look, p, i) {
   const legs = bell(y, 0.2, 0.86, 0.06), c = 0.115 + (0.95 - Math.min(0.95, y)) * 0.1; if (legs > 0 && ax < 0.3) { p[i] += Math.sign(x) * (ax - c) * 0.1 * b * legs; p[i + 2] += (z - 0.01) * 0.1 * b * legs; }
   if (ax > 0.2 && y > 1.05 && y < 1.5) { const w = step01(0.2, 0.25, ax) * (1 - step01(0.42, 0.5, ax)); const t = (ax - 0.21448) / 0.16816, cy = 1.42356 - 0.1944 * t, off = y - cy; p[i + 1] += off * 0.12 * b * w; p[i + 2] += (z - 0.018) * 0.12 * b * w; } // arms
 }
+// A league player's frame. b: 0.3 a lean winger, 1 a big back-rower, 1.4 a front-rower. Thick neck and shoulders, deep chest and back, big arms, thighs and calves.
+function solid(p, i, b) {
+  if (!b) return; const x = p[i], y = p[i + 1], z = p[i + 2], ax = Math.abs(x), big = Math.max(0, b - 0.8);
+  const neck = bell(y, 1.475, 1.57, 0.03) * (ax < 0.12 ? 1 : 0); p[i] += x * 0.2 * b * neck; p[i + 2] += (z > 0 ? 0.008 : -0.012) * b * neck;
+  const trunk = bell(y, 0.88, 1.4, 0.07) * (1 - step01(0.2, 0.27, ax - Math.max(0, 1.3 - y) * 0.05)), chest = bell(y, 1.17, 1.4, 0.07), belly = bell(y, 0.96, 1.14, 0.06);
+  p[i] += x * (0.07 + 0.08 * chest + 0.16 * big * belly) * b * trunk; p[i + 2] += (z > 0 ? z * (0.08 + 0.16 * chest) + 0.05 * big * belly : z * (0.1 + 0.12 * chest)) * b * trunk;
+  const trap = bell(y, 1.4, 1.5, 0.03) * step01(0.04, 0.08, ax) * (1 - step01(0.13, 0.19, ax)); p[i + 1] += 0.016 * b * trap; // the slope from neck to shoulder fills up
+  const seat = bell(y, 0.86, 1.0, 0.05) * (ax < 0.24 ? 1 : 0); if (z < 0) p[i + 2] += z * 0.14 * b * seat;
+  const c = 0.115 + (0.95 - Math.min(0.95, y)) * 0.1; if (ax < 0.32 && y < 1) { const thigh = bell(y, 0.52, 0.9, 0.07), calf = bell(y, 0.2, 0.42, 0.05), k = (0.19 * thigh + 0.13 * calf) * b; if (k > 0) { const out = ax - c; p[i] += Math.sign(x) * (out > 0 ? out : out * 0.35) * k; p[i + 2] += (z - 0.01) * k; } }
+  if (ax > 0.18 && y > 1.0 && y < 1.53) { const t = (ax - 0.21448) / 0.16816, cy = 1.42356 - 0.1944 * t, off = y - cy, w = step01(0.18, 0.24, ax) * (1 - step01(0.5, 0.58, ax)), k = (t < 1.55 ? 0.26 : 0.17) * b * w; p[i + 1] += off * k; p[i + 2] += (z - 0.018) * k; p[i] += Math.sign(x) * 0.012 * b * step01(0.19, 0.23, ax) * (1 - step01(0.27, 0.34, ax)); } // shoulders, arms, forearms
+}
 function shape(L, look, mix, level) {
   const src = look.young ? L.child : L.pos, p = new Float32Array(src.length), ids = L.faceIds, n = ids ? ids.length : L.points;
   for (let i = 0; i < p.length; i++) p[i] = src[i] / 18000;
   D.faces.forEach((f, k) => { const w = (mix[f] ?? 0) / 6000; if (!w) return; const o = k * n * 3; for (let i = 0; i < n; i++) { const a = (ids ? ids[i] : i) * 3, b = o + i * 3; p[a] += L.face[b] * w; p[a + 1] += L.face[b + 1] * w; p[a + 2] += L.face[b + 2] * w; } });
   if (Array.isArray(look.face)) { if (level < 0) shapeScalp(look.face, p); else shapeFace(level, look.face, p); }
-  if (look.wide) for (let i = 0; i < p.length; i += 3) fill(look, p, i);
+  if (look.wide || look.build) for (let i = 0; i < p.length; i += 3) fill(look, p, i);
   return p;
 }
 function smoothNormals(p, idx, of = null) {

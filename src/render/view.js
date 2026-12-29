@@ -63,6 +63,11 @@ export class MatchView {
 
   dir(team) { return (team === 0 ? 1 : -1) * this.m.ends; }
 
+  // Which way is up on the screen, across the field: [x, z]. The stick is turned to match, so pushing it up always runs up the screen.
+  up2() { const m = this.m, d = this.dir(this.mine ?? 0); if (m.phase === 'goalkick' || (this.look ?? 'side') === 'side' || (this.look === 'top' && this.w > this.h)) return [0, -1]; return [d, 0]; }
+  steer(i) { const [ux, uz] = this.up2(); if (uz === -1 || (!i.x && !i.z)) return i; const { x, z } = i; return { ...i, x: -uz * x - ux * z, z: ux * x - uz * z }; }
+  sideNames() { const [ux] = this.up2(); return ux ? (ux > 0 ? ['To the left', 'To the right'] : ['To the right', 'To the left']) : ['To the top', 'To the bottom']; }
+
   resize(w, h) {
     this.cam.aspect = w / h; this.w = w; this.h = h;
     // Show a steady width of field. Play is a line across it, which runs away from the camera, so the view is higher
@@ -125,7 +130,7 @@ export class MatchView {
         if (holds && m.fire === p.team && active) { this.fx.flame(x - sn * 0.12, 0.35 + Math.random() * 1.1, z - cs * 0.12, 1, p.vx, p.vz); if (this.quality !== 'low') this.fx.flame(x - sn * 0.1, 0.2 + Math.random() * 0.5, z - cs * 0.1, 0.8, p.vx, p.vz); }
       }
     }
-    this.contact(dt, (i) => m.players[i].act);
+    this.contact(dt, (i) => m.players[i].act); this.awaiting(dt, bx, by, bz);
     this.lamps?.update(this.players);
     this.placeBall(dt, bx, by, bz, jump);
     if (arcade && flash && m.fire >= 0 && active && (withBall < 0 ? b.lastTeam : withBall) === m.fire) { const q = this.ball.position; this.fx.flame(q.x, q.y, q.z, 0.75, b.owner < 0 ? b.vx : 0, b.owner < 0 ? b.vz : 0); }
@@ -134,7 +139,7 @@ export class MatchView {
 
     this.joy = lerp(this.joy, m.phase === 'score' ? 1 : m.phase === 'goalkick' ? 0.2 : Math.abs(b.x) > P.length * 0.3 && m.phase === 'play' ? 0.3 : 0.12, Math.min(1, dt * 0.8));
     if (this.hit && (this.hit.age += dt) > 2) this.hit = null;
-    this.stadium.near.visible = this.kicking; this.stadium.update(dt, this.joy, this.hit);
+    this.stadium.near.visible = this.kicking || (this.look === 'behind' && this.up2()[0] !== 0); this.stadium.update(dt, this.joy, this.hit);
     this.fx.update(dt); this.rain?.update(dt, this.kicking ? this.cam.position.x : this.focus.x, this.kicking ? this.cam.position.z : this.focus.z + 8);
     this.show(dt, jump);
   }
@@ -199,6 +204,15 @@ export class MatchView {
     for (const mk of this.marks) mk.visible = false;
     this.stadium.update(dt, this.joy, this.hit); this.fx.update(dt); this.rain?.update(dt, this.focus.x, this.focus.z + 8);
     this.show(dt, false);
+  }
+
+  // The man a pass or a kick is coming to reaches for it.
+  awaiting(dt, bx, by, bz) {
+    const b = this.m.ball, live = this.m.phase === 'play' || this.m.phase === 'set', who = live && b.owner < 0 ? b.target : -1;
+    for (let i = 0; i < this.players.length; i++) {
+      const v = this.players[i]; if (!v.anim.await || !v.mesh.group.visible) continue; const on = i === who && !v.anim.busy; if (!on && !(v.anim.out > 0.02)) continue; if (b.owner === i) continue;
+      const g = v.mesh.group.position, d = Math.hypot(bx - g.x, by - 1.25, bz - g.z), sp = Math.hypot(b.vx, b.vy, b.vz) || 1, near = on ? clamp(1.25 - d / sp / 0.5, 0, 1) : 0; v.anim.await(dt, near > 0 ? _c1.set(bx, by, bz) : null, near);
+    }
   }
 
   // Hands on people: a tackler's arms round the runner (his legs, for a dive), and a scrum bound together.
@@ -292,14 +306,32 @@ export class MatchView {
       let h = null; for (let i = m.scorers.length - 1; i >= 0 && !h; i--) if (m.scorers[i].kind === 'try') h = m.scorers[i];
       const p = h && m.players[h.by]; if (p && m.phaseT > 0.9) { tx = p.x; tz = p.z; near = m.phaseT < 2.9 ? lerp(0.23, 0.16, this.tall) : lerp(0.36, 0.24, this.tall); low = 1; } // close on the scorer, then wide enough for his team
     } else if (m.phase === 'full' || m.phase === 'half') near = 0.85;
+    if (this.look && this.look !== 'side' && near > 0.5) return this.otherCamera(dt, tx, tz, by, near, jump, sx, sy); if (near < 0.5) this.tight = true; if (this.fog0) this.fogOf(0); else if (this.tight) { this.tight = false; jump = true; }
     const half = this.dist * Math.tan((this.cam.fov * Math.PI) / 360) * this.cam.aspect, lim = Math.max(0, P.length / 2 + P.inGoal + 2 - half * 0.95);
     if (near === 1) { tx = clamp(tx, -lim, lim); tz = clamp(tz, -P.width / 2 + 9, P.width / 2 - 6); }
     const f = jump ? 1 : ease(near < 0.6 ? 3 : 4.2, dt), slow = jump ? 1 : ease(2.2, dt);
     this.focus.x += (tx - this.focus.x) * f; this.focus.z += (tz - this.focus.z) * f; this.zoom += (near - this.zoom) * slow; this.tilt += (low - this.tilt) * slow;
     const d = this.dist * this.zoom, up = lerp(this.up, 0.3, this.tilt);
     this.cam.position.set(this.focus.x * 0.95 + sx * this.shake, d * Math.sin(up) + 0.8 + sy * this.shake, this.focus.z + d * Math.cos(up));
-    this.cam.lookAt(this.focus.x, 0.7 + this.tilt * 0.35, this.focus.z); this.light(this.focus.x, this.focus.z - lerp(9, 1, this.tilt));
+    this.cam.lookAt(this.focus.x, 0.7 + this.tilt * 0.35, this.focus.z + this.tall * 4 * (1 - this.tilt)); // held upright, the buttons cover the bottom of the picture: keep the ball above them
+    this.light(this.focus.x, this.focus.z - lerp(9, 1, this.tilt));
   }
+  // Top down: straight above, play running up a phone held upright and across a wide screen. Behind: high behind your own team, looking up the field.
+  otherCamera(dt, tx, tz, by, near, jump, sx, sy) {
+    const P = this.m.pitch, [ux, uz] = this.up2(), top = this.look === 'top', wide = this.w > this.h, n = P.n, f = jump || this.tight || this.was !== this.look + ux ? 1 : ease(4.2, dt); this.tight = false; this.was = this.look + ux; this.zoom += (near - this.zoom) * ease(2.2, dt); this.tilt = 0;
+    const L = P.length / 2 + P.inGoal, W = P.width / 2; this.fogOf(top ? 400 : 130);
+    if (top) {
+      const fov = wide ? 40 : 62, dist = wide ? (n > 9 ? 13 : 11.5) / Math.tan((fov * Math.PI) / 360) : (n > 9 ? 13 : 11.5) / Math.tan((fov * Math.PI) / 360) / this.cam.aspect, hh = dist * Math.tan((fov * Math.PI) / 360), hw = hh * this.cam.aspect, lx = Math.max(0, L + 3 - (ux ? hh : hw)), lz = Math.max(0, W + 3 - (ux ? hw : hh));
+      const gx = clamp(tx - ux * hh * 0.12, -lx, lx), gz = clamp(tz / 0.7, -lz, lz); this.lens(fov); this.focus.x += (gx - this.focus.x) * f; this.focus.z += (gz - this.focus.z) * f;
+      const D = dist * this.zoom, lean = 0.3; // a breath off straight down, so players are more than heads
+      this.cam.up.set(ux, 0, uz); this.cam.position.set(this.focus.x - ux * D * lean + sx * this.shake, D, this.focus.z - uz * D * lean + sy * this.shake); this.cam.lookAt(this.focus.x, 0, this.focus.z); this.cam.up.set(0, 1, 0); return this.light(this.focus.x, this.focus.z);
+    }
+    // The view of the console games: well back and high, the whole defensive line across the picture, the posts in the middle at the top.
+    const fov = wide ? 38 : 60, far = wide ? 32 : 27, high = wide ? 9 : 12, Z = this.zoom; this.lens(fov); this.focus.x += (clamp(tx, -L, L) - this.focus.x) * f; this.focus.z += ((tz / 0.7) * (wide ? 0.82 : 0.9) + (wide ? ux * 4.5 : 0) - this.focus.z) * f;
+    const room = L + 5 + this.focus.x * ux, back = Math.max(13, Math.min(far, room)) * Z, short = 1 - back / (far * Z); // near his own line the stand is in the way: closer, and a little higher
+    this.cam.position.set(this.focus.x - ux * back + sx * this.shake, (high + short * 4) * Z + sy * this.shake, this.focus.z); this.cam.lookAt(this.focus.x + ux * (wide ? 15 : -2) * (1 - short * 0.7), 0, this.focus.z * 0.95); this.light(this.focus.x + ux * 9, this.focus.z);
+  }
+  fogOf(k) { const f = this.scene.fog; this.fog0 ??= [f.near, f.far]; f.near = k ? k : this.fog0[0]; f.far = k ? k * 2.2 : this.fog0[1]; }
   light(x, z) { this.sun.position.set(x + 13, 30, z + 16); this.sun.target.position.set(x, 0, z); }
 
   // Behind the kicker, looking at the posts; as the ball flies the picture tightens on it.

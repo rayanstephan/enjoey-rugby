@@ -20,20 +20,25 @@ const HIGH = both([0.02, 0.5, 0.3], [0.1, 1, 0.15], 0.035), REACH = both([0.02, 
 const wide = (p, w) => ({ ...p, L: { ...p.L, p: p.L.p.clone().add(V(w, 0, 0)) }, R: { ...p.R, p: p.R.p.clone().add(V(-w, 0, 0)) } });
 const THROWN = { ...both([-0.38, 0.06, 0.36], [0.75, 0.2, 0.6]) }, THROWN2 = { ...both([0.36, 0.05, 0.38], [-0.75, 0.2, 0.6]) };
 
+// A catch: hands reach out to meet the ball, open; they close on it well away from the body, and arms, knees and back give with it
+// until it is at his chest. m: where they meet it, o: how it lies, t: when, from: when the hands set off, give: how low it carries on.
+const caught = (t, m, o, { give = [0, -0.02, 0.37], home = HOLD, wait = 0.42, soft = 0.17, last = 0.4 } = {}) => [
+  [t - wait * 0.5, wide(both([m[0] * 0.8, m[1] - 0.08, m[2] - 0.12], o), 0.09)], [t - 0.08, wide(both([m[0], m[1] + 0.01, m[2] - 0.015], o), 0.05)], [t + 0.015, both([m[0], m[1] - 0.012, m[2] - 0.01], o)],
+  [t + soft, both(give, [0, 0.55, 0.85])], [t + last, home]];
 // When he holds it how. Between two lines the hands travel smoothly from one to the other.
 const KEYS = [
-  [0, HOLD], [0.75, HOLD], [1.0, LOW], [1.16, up(HOLD, 0.08)], [1.3, wide(HOLD, 0.05)], [1.64, wide(HOLD, 0.045)], [1.78, HOLD], [2.05, LOW], // toss
-  [2.5, HOLD], [2.75, LOW], [2.92, up(HOLD, 0.1)], [3.08, wide(HOLD, 0.05)], [3.62, wide(HOLD, 0.045)], [3.76, HOLD], [3.95, LOW], // a higher one
+  [0, HOLD], [0.75, HOLD], [1.0, LOW], [1.16, up(HOLD, 0.12, 0.05)], [1.3, wide(up(HOLD, 0.16, 0.08), 0.06)], ...caught(1.7, [0.01, 0.2, 0.44], [0, 0.6, 0.8], { wait: 0.36, give: [0.01, -0.07, 0.37] }), // toss
+  [2.5, HOLD], [2.75, LOW], [2.92, up(HOLD, 0.16, 0.05)], [3.08, wide(up(HOLD, 0.2, 0.08), 0.07)], ...caught(3.7, [-0.03, 0.28, 0.44], [0, 0.8, 0.6], { wait: 0.6, give: [-0.01, -0.08, 0.37], soft: 0.2 }), // a higher one
   [4.4, HOLD], [5.0, TUCK], [7.75, TUCK], [8.05, FEND], [8.75, FEND], [9.1, TUCK], [9.7, TUCK], [10.15, both([0.05, 0, 0.32])], // the run
-  [10.45, both([0.17, -0.06, 0.29], [-0.3, 0.35, 0.9])], [10.72, both([0.21, -0.08, 0.27], [-0.35, 0.35, 0.85])], [10.95, both([-0.02, -0.02, 0.36], [0.2, 0.35, 0.9])], [11.06, both([-0.2, 0.03, 0.4], [0.5, 0.3, 0.8], 0.01)], [11.18, both([-0.3, 0.1, 0.42], [0.6, 0.3, 0.7], 0.03)], [11.42, { ...both([-0.24, 0.06, 0.4], [0.5, 0.3, 0.8], 0.03), L: { ...both([-0.24, 0.06, 0.4], [0.5, 0.3, 0.8], 0.03).L, w: 0.8 }, R: { ...both([-0.24, 0.06, 0.4], [0.5, 0.3, 0.8], 0.03).R, w: 0.8 } }], [11.7, { ...HOLD, L: { ...HOLD.L, w: 0 }, R: { ...HOLD.R, w: 0 } }], [11.85, { ...HOLD, L: { ...HOLD.L, w: 0 }, R: { ...HOLD.R, w: 0 } }], [12.1, wide(both([0.13, 0.06, 0.4], [-0.4, 0.3, 0.85]), 0.05)], [12.3, wide(both([0.13, 0.05, 0.4], [-0.4, 0.3, 0.85]), 0.02)], [12.45, both([0.05, 0.0, 0.31])], // away to his right on the run, and one back from his left
-  [12.75, HOLD], [13.0, PALM], [13.15, up(PALM, -0.1)], [13.36, up(PALM, 0.26, 0.04)], [13.6, { ...REACH, L: { ...REACH.L, p: V(0.24, 0.2, 0.3) }, R: { ...REACH.R, p: V(-0.24, 0.2, 0.3) } }], [14.12, REACH], [14.36, HIGH], [14.8, HOLD], // one hand, up high, and taken overhead
-  [15.45, both([-0.05, 0.0, 0.36], [0, 0.85, 0.5])], [15.72, both([-0.08, -0.06, 0.42], [0, 0.85, 0.5])], [15.95, { ...HOLD, L: FREE.L, R: FREE.R }], [18.3, { ...HOLD, L: FREE.L, R: FREE.R }], // the kick
-  [18.95, wide(HOLD, 0.06)], [19.3, wide(HOLD, 0.03)], [19.42, both([0, 0, 0.29])], [19.7, HOLD], [LENGTH, HOLD],
+  [10.45, both([0.17, -0.06, 0.29], [-0.3, 0.35, 0.9])], [10.72, both([0.21, -0.08, 0.27], [-0.35, 0.35, 0.85])], [10.95, both([-0.02, -0.02, 0.36], [0.2, 0.35, 0.9])], [11.06, both([-0.2, 0.03, 0.4], [0.5, 0.3, 0.8], 0.01)], [11.18, both([-0.3, 0.1, 0.42], [0.6, 0.3, 0.7], 0.03)], [11.4, { ...both([-0.24, 0.06, 0.4], [0.5, 0.3, 0.8], 0.03), L: { ...both([-0.24, 0.06, 0.4], [0.5, 0.3, 0.8], 0.03).L, w: 0.8 }, R: { ...both([-0.24, 0.06, 0.4], [0.5, 0.3, 0.8], 0.03).R, w: 0.8 } }], [11.68, { ...HOLD, L: { ...HOLD.L, w: 0.35 }, R: { ...HOLD.R, w: 0.35 } }], ...caught(12.32, [0.27, 0.1, 0.46], [-0.4, 0.3, 0.85], { wait: 0.72, give: [0.1, -0.03, 0.35], soft: 0.15, last: 0.36 }), // away to his right on the run, and one back from his left
+  [12.85, HOLD], [13.0, PALM], [13.15, up(PALM, -0.1)], [13.36, up(PALM, 0.3, 0.06)], [13.52, { ...REACH, L: { ...REACH.L, p: V(0.24, 0.12, 0.34) }, R: { ...REACH.R, p: V(-0.24, 0.2, 0.36) } }], [13.95, wide(both([0.02, 0.44, 0.36], [0.1, 1, 0.15], 0.03), 0.09)], [14.22, wide(both([0.02, 0.6, 0.33], [0.1, 1, 0.15], 0.03), 0.045)], [14.315, both([0.02, 0.6, 0.32], [0.1, 1, 0.15], 0.012)], [14.52, both([0.02, 0.3, 0.4], [0.05, 0.9, 0.4], 0.004)], [14.72, both([0.01, 0.02, 0.35], [0, 0.6, 0.8])], [14.95, HOLD], // one hand, up high, and taken overhead at full stretch
+  [15.45, both([-0.05, 0.0, 0.36], [0, 0.85, 0.5])], [15.72, both([-0.08, -0.06, 0.42], [0, 0.85, 0.5])], [15.95, { ...HOLD, L: FREE.L, R: FREE.R }], [18.45, { ...HOLD, L: FREE.L, R: FREE.R }], // the kick
+  ...caught(19.38, [0.12, 0.24, 0.47], [-0.25, 0.5, 0.85], { wait: 0.78, give: [0.02, -0.03, 0.36], soft: 0.19, last: 0.46 }), [20.3, HOLD], [LENGTH, HOLD],
 ];
 // The ball on its own: from one moment to the next, how often it turns over, and about what (its flight decides the height).
 const KICK = 16.05;
 const AIR = [
-  { from: 1.16, to: 1.7, turns: 1, about: X }, { from: 2.92, to: 3.7, turns: 2, about: X }, { from: 11.08, to: 11.55, away: V(-8.5, 1.9, -1.2), spin: 1 }, { from: 11.55, to: 12.32, turns: 3, about: 'long', in: V(5.6, 1.3, 1.6) }, { from: 13.36, to: 14.3, turns: 4, about: 'long' },
+  { from: 1.16, to: 1.7, turns: 1, about: X }, { from: 2.92, to: 3.7, turns: 2, about: X }, { from: 11.08, to: 11.55, away: V(-8.5, 1.9, -1.2), spin: 1 }, { from: 11.55, to: 12.32, turns: 3, about: 'long', in: V(5.6, 1.3, 1.6) }, { from: 13.36, to: 14.315, turns: 4, about: 'long' },
   { from: 15.74, to: KICK, turns: 0, about: X, foot: true }, { from: KICK, to: 18.0, away: V(3.2, 12.5, 21) }, { from: 18.62, to: 19.38, turns: 3, about: 'long', in: V(4.6, 0.7, 5.2) },
 ];
 
@@ -44,9 +49,9 @@ const curve = (k) => { const X_ = k.map((q) => q[0]), y = k.map((q) => q[1]), m 
 const SPEED = curve([[0, 0], [4.3, 0], [5.0, 1.9], [6.0, 5.7], [9.2, 5.7], [10.2, 4.0], [11.2, 3.6], [12.4, 2.2], [13.0, 0], [14.85, 0], [15.6, 2.3], [16.2, 2.4], [16.9, 0], [LENGTH, 0]]);
 const WAY = curve([[0, 0], [6.15, 0], [6.4, 0.85], [6.72, 0.85], [7.05, -0.72], [7.4, -0.72], [7.8, 0], [LENGTH, 0]]); // where he runs: two sidesteps
 const FACE = curve([[0, 0], [6.22, 0], [6.55, 0.55], [6.8, 0.55], [7.2, -0.5], [7.45, -0.5], [7.95, 0], [LENGTH, 0]]); // where he faces follows a moment later
-const TWIST = curve([[0, 0], [10.15, 0], [10.68, 0.42], [11.06, -0.38], [11.2, -0.48], [11.7, -0.1], [12.05, 0.28], [12.5, 0], [12.9, -0.12], [13.36, 0.1], [13.8, 0], [LENGTH, 0]]);
-const BOW = curve([[0, 0], [1.0, 0.1], [1.2, -0.03], [1.5, 0], [2.75, 0.13], [2.95, -0.05], [3.3, 0], [3.95, 0.06], [4.3, 0], [10.2, 0.05], [10.7, 0.16], [11.2, 0.1], [12.4, 0], [13.15, 0.12], [13.4, -0.08], [14.2, -0.14], [14.6, 0.05], [14.9, 0], [15.6, 0.1], [16, 0], [19.35, 0], [19.5, 0.08], [19.9, 0], [LENGTH, 0]]);
-const SINK = curve([[0, 0], [1.0, 0.035], [1.18, 0], [2.75, 0.05], [2.95, 0], [12.7, 0], [13.15, 0.075], [13.4, 0], [19.35, 0], [19.5, 0.03], [19.9, 0], [LENGTH, 0]]);
+const TWIST = curve([[0, 0], [10.15, 0], [10.68, 0.42], [11.06, -0.38], [11.2, -0.48], [11.7, -0.05], [12.0, 0.42], [12.32, 0.36], [12.6, 0], [12.9, -0.12], [13.36, 0.1], [13.8, 0], [18.5, 0], [19.0, 0.3], [19.38, 0.24], [19.75, 0], [LENGTH, 0]]);
+const BOW = curve([[0, 0], [1.0, 0.1], [1.2, -0.03], [1.62, -0.02], [1.86, 0.11], [2.2, 0], [2.5, 0], [2.75, 0.13], [2.95, -0.06], [3.6, -0.04], [3.9, 0.13], [4.3, 0], [10.2, 0.05], [10.7, 0.16], [11.2, 0.1], [12.2, 0.02], [12.5, 0.09], [12.8, 0], [13.15, 0.12], [13.4, -0.08], [14.25, -0.15], [14.62, 0.13], [15.0, 0], [15.6, 0.1], [16, 0], [18.9, 0], [19.36, -0.03], [19.58, 0.14], [20.1, 0], [LENGTH, 0]]);
+const SINK = curve([[0, 0], [1.0, 0.035], [1.18, 0], [1.66, 0.005], [1.87, 0.045], [2.25, 0], [2.5, 0], [2.75, 0.05], [2.95, 0], [3.66, 0.005], [3.91, 0.06], [4.3, 0], [12.7, 0], [13.15, 0.075], [13.4, 0], [14.25, 0], [14.6, 0.09], [15.0, 0], [18.8, 0.015], [19.34, 0.02], [19.58, 0.075], [20.15, 0], [LENGTH, 0]]);
 // Where he looks: 1 at the ball, 0 ahead. And how much to the side when he sells the dummy.
 const EYES = curve([[0, 0.25], [0.6, 0.6], [1.2, 0.85], [2.0, 0.3], [2.4, 0], [2.7, 0.6], [3.0, 1], [3.8, 0.4], [4.4, 0], [12.9, 0], [13.2, 0.7], [13.4, 1], [14.4, 1], [14.8, 0.2], [15.3, 0.5], [15.7, 1], [16.3, 0.8], [17.2, 0.5], [17.8, 0], [18.3, 0.2], [18.6, 1], [19.5, 0.8], [20.1, 0.1], [LENGTH, 0.25]]);
 const SELL = curve([[0, 0], [10.1, 0], [10.55, -0.6], [11.3, -0.75], [11.6, 0.2], [11.8, 0.75], [12.2, 0.55], [12.6, 0], [LENGTH, 0]]);
@@ -96,7 +101,9 @@ export class Skills extends Arms {
   after(dt, t, g, now) {
     // Eyes, then hands
     this.watch(dt, this.rest ? 0 : EYES(t), SELL(t)); g.updateMatrixWorld(true);
-    for (const S of ['L', 'R']) { const h = now[S]; if (h.w > 0.003) this.reach(S, h, h, 0, h.w); }
+    // While a ball is on its way the open hands follow it: they lean to the line it comes in on, more the nearer it is.
+    const f = this.fly, c = f && !f.away && !f.foot ? ss(f.to - 0.5, f.to - 0.12, t) * (1 - ss(f.to - 0.07, f.to, t)) : 0, o = (this.toward ??= V(0, 0, 0)); if (c > 0) { this.m.bones.chest.worldToLocal(o.copy(this.ball)).sub(now.c); const l = o.length(); o.multiplyScalar((c * min(0.13, l * 0.22)) / (l || 1)); }
+    for (const S of ['L', 'R']) { const h = now[S]; if (c > 0) h.p.add(o); if (h.w > 0.003) this.reach(S, h, h, 0, h.w); }
     this.view.around = CAMERA[0](t); this.view.far = CAMERA[1](t); this.view.look = CAMERA[2](t);
   }
   // Where boot and ball will meet; in the last moments, where the boot really is.

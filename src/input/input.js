@@ -13,7 +13,7 @@ const P2 = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'r
 const PLAY2 = { Digit6: 1, Digit7: 2, Digit8: 3, Digit9: 4, Digit0: 5 };
 const ALL = { ...KEYS, ...P1, ...P2, ...PLAY1, ...PLAY2 };
 const PADS = [[12, 1], [14, 2], [15, 3], [13, 4], [11, 5]]; // game controller: d-pad up, left, right, down, and right stick press = plays 1 to 5
-const PLAY_CHIPS = ['Hit-up', 'Far side', 'Near side', 'Inside', 'Out back'];
+const PLAY_CHIPS = ['Hit-up', 'To the top', 'To the bottom', 'Inside', 'Out back'];
 const blank = () => ({ ...emptyInput(), play: 0 });
 const BUTTONS = ['pass', 'bomb', 'kick', 'step', 'drop'], PADDLES = [...BUTTONS, 'sprint'];
 const LABELS = { // what the pads say: with the ball, without it, kicking at goal, and when there is nothing to press
@@ -42,7 +42,7 @@ export class Input {
 
   buildTouch() {
     const L = this.layer;
-    L.innerHTML = '<div class="stickzone"><div class="stick"><i></i></div></div><div class="pads"></div><div class="playbar"></div>';
+    L.innerHTML = '<div class="stickzone"><div class="stick"><i></i></div></div><div class="pads"></div><div class="playbar"><small>Your next play</small></div>';
     const zone = L.querySelector('.stickzone'), base = (this.base = L.querySelector('.stick')), nub = base.querySelector('i'), pads = L.querySelector('.pads'), bar = L.querySelector('.playbar');
     PLAY_CHIPS.forEach((t, i) => { const b = document.createElement('div'); b.className = 'playchip'; b.textContent = t; bar.append(b); b.addEventListener('pointerdown', (e) => { e.preventDefault(); this.tPlay = i + 1; b.classList.add('down'); setTimeout(() => b.classList.remove('down'), 160); }); });
     let ox = 0, oy = 0; const R = 52;
@@ -79,6 +79,7 @@ export class Input {
   run(at) { this.runAt = at; this.setRun(!this.running); }
   setRun(on) { this.running = on; this.btns?.sprint.classList.toggle('lit', on); }
   setEnergy(v) { const q = Math.round(v * 40) / 40; if (this.energy !== q) { this.energy = q; this.btns.sprint.style.setProperty('--e', q); this.btns.sprint.classList.toggle('low', q < 0.25); } }
+  setSides([a, b]) { if (this.sideA !== a) { this.sideA = a; const c = this.layer.querySelectorAll('.playchip'); c[1].textContent = a; c[2].textContent = b; } } // which way far and near are on the screen
   setDrop(on) { if (this.dropOn !== on) { this.dropOn = on; this.layer.classList.toggle('drop', on); if (!on) this.lift('drop'); } }
   lift(k) { if (k === 'sprint') this.setRun(false); this.touch[k] = false; this.btns[k].classList.remove('down'); } // a pad that disappears under the thumb is let go
 

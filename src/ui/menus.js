@@ -25,14 +25,14 @@ export const seg = (label, opts, value, set) => {
 };
 
 // Medium buttons under Play on the home screen: [label, screen]. New screens (Competitions, Challenges, Drills...) push here.
-export const homeButtons = [['My player', 'star']];
+export const homeButtons = [['Play with friends', 'online'], ['My player', 'star']];
 export function home(app, el, still) {
   const s = app.star;
   wipe(el, h('div.homebox', logo(still), h('p.tag', `${s.name}, number ${s.number}. Level ${levelNow()}.`),
     h('button.big', { onclick: () => app.go('setup') }, 'Play'),
     liveComp() && h('button.mid', { onclick: () => app.go('comp') }, 'Continue competition'),
     h('div.mids', homeButtons.map(([t, to]) => h('button.mid', { onclick: () => app.go(to) }, t))),
-    h('div.row', h('button.small', { onclick: () => app.go('help') }, 'Controls'), h('button.small', { onclick: () => app.toggleSound() }, app.sound.on ? 'Sound on' : 'Sound off'), h('button.small', { onclick: () => app.toggleVoice() }, app.talk.on ? 'Voice on' : 'Voice off'), h('button.small', { onclick: () => app.go('credits') }, 'Credits'))));
+    h('div.row', h('button.small', { onclick: () => app.go('help') }, 'Controls'), h('button.small', { onclick: () => app.toggleSound() }, app.sound.on ? 'Sound on' : 'Sound off'), h('button.small', { onclick: () => app.toggleMusic() }, app.sound.musicOff ? 'Music off' : 'Music on'), h('button.small', { onclick: () => app.toggleVoice() }, app.talk.on ? 'Voice on' : 'Voice off'), h('button.small', { onclick: () => app.go('credits') }, 'Credits'))));
 }
 
 const STYLE = { arcade: 'Turbo, big hits, no penalties. Two tries in a row and you catch fire.', full: 'Real rugby league: knock-ons, offside, scrums, sin bin, golden point.' };
@@ -40,23 +40,21 @@ export function setup(app, el) {
   const o = app.opts, [mine, theirs] = app.teams, about = h('p.note.about', { role: 'status' }, STYLE[o.rules]);
   const card = (t, label, i) => h('button.team', { onclick: () => app.go('teams', i) }, h('small', label), badge(t, 68), h('strong', teamName(t)), h('span.change', 'Change'));
   const sides = seg('Players a side', [[7, '7'], [9, '9'], [13, '13']], o.format, (v) => app.set({ format: v }));
-  const twoNote = h('p.note', 'Two players need two game controllers, or share the keyboard (WASD + F G H T, and arrows + J K L I). On a phone, touch works for player 1 only.'); twoNote.hidden = (o.players ?? 1) === 1;
   wipe(el, h('div.panel.new', h('header', back(app, 'home'), h('h2', 'New match')),
     h('div.versus', card(mine, 'You', 0), h('i', 'v'), card(theirs, 'Computer', 1)),
     h('div.choices', seg('Style', [['arcade', 'Arcade'], ['full', 'Full rules']], o.rules, (v) => { app.set({ rules: v, format: v === 'full' ? 13 : 7 }); about.textContent = STYLE[v]; sides.redraw(app.opts.format); }), about,
       seg('Difficulty', [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']], o.difficulty, (v) => app.set({ difficulty: v })),
       sides,
-      seg('Players', [[1, '1'], ['vs', '2 versus'], ['coop', '2 together']], o.players ?? 1, (v) => { app.set({ players: v }); twoNote.hidden = v === 1; }), twoNote,
       seg('Match length', [[60, '2 min'], [120, '4 min'], [240, '8 min']], o.half, (v) => app.set({ half: v })),
       seg('Weather', [['fine', 'Fine'], ['rain', 'Rain']], o.weather, (v) => app.set({ weather: v })),
       seg('Replays', [[true, 'On'], [false, 'Off']], o.replays !== false, (v) => app.set({ replays: v }))),
-    h('div.row.end', h('button.mid', { onclick: () => app.go('lineup') }, 'Line-up'), h('button.big', { onclick: () => app.play() }, 'Kick off'))));
+    h('div.row.end', h('button.mid', { onclick: () => app.go('online') }, 'Friends'), h('button.mid', { onclick: () => app.go('lineup') }, 'Line-up'), h('button.big', { onclick: () => app.play() }, 'Kick off'))));
 }
 
 export async function teams(app, el, side) {
   const ix = await loadIndex(), grid = h('div.grid'), tabs = h('div.tabs', { role: 'group', 'aria-label': 'League', onscroll: () => fade() });
   const fade = () => tabs.classList.toggle('more', tabs.scrollWidth - tabs.scrollLeft - tabs.clientWidth > 4); // a fade on the right says there are more tabs
-  const cell = (t) => h('button.club' + (app.teams[side].id === t.id ? '.on' : ''), { onclick: () => { app.setTeam(side, t); app.go('setup'); } }, badge(t, 50), h('span', t.name));
+  const cell = (t) => h('button.club' + (app.teams[side].id === t.id ? '.on' : ''), { onclick: () => { app.setTeam(side, t); app.go(app.friends ? 'room' : 'setup'); } }, badge(t, 50), h('span', t.name));
   const show = async (id) => {
     app.tab = id;
     wipe(tabs, [['fav', 'Favourites'], ...ix.leagues.map((l) => [l.id, l.name])].map(([k, n]) => h('button' + (k === id ? '.on' : ''), { onclick: () => show(k) }, n))); tabs.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); requestAnimationFrame(fade);
@@ -68,7 +66,7 @@ export async function teams(app, el, side) {
       if (app.tab === id) { wipe(grid, list.map(cell)); grid.scrollTop = 0; }
     } catch { wipe(grid, h('p.note', 'Those teams did not load. Check the internet connection and tap the league again.')); }
   };
-  wipe(el, h('div.panel.wide', h('header', back(app, 'setup'), h('h2', side ? 'Choose who to play' : 'Choose your team')), tabs, grid));
+  wipe(el, h('div.panel.wide', h('header', back(app, app.friends ? 'room' : 'setup'), h('h2', app.friends ? 'Choose a team' : side ? 'Choose who to play' : 'Choose your team')), tabs, grid));
   await show(app.tab ?? 'fav');
 }
 
@@ -128,7 +126,13 @@ export function star(app, el) {
 export function help(app, el, to = 'home') {
   const row = (a, k, t, w) => h('tr', h('th', a), h('td', k), h('td', t), h('td', w));
   const table = (title, ...rows) => h('table', h('thead', h('tr', h('th', title), h('th', 'Keyboard'), h('th', 'Touch'), h('th', 'Tip'))), h('tbody', rows));
-  wipe(el, h('div.panel.wide', h('header', back(app, to), h('h2', 'Controls')), h('div.scroll',
+  const pic = (n) => h('img', { src: new URL(`../../img/guide-${n}.webp`, import.meta.url).href, alt: '', loading: 'lazy', onerror: (e) => e.target.remove() }), list = (...r) => h('dl', r.flatMap(([c, k, t]) => [h('dt.' + c, k), h('dd', t)]));
+  const guide = h('div.guide',
+    h('section', h('h3', '1. You have the ball'), h('p', 'Your left thumb runs. Your right thumb does the rest.'), pic('ball'), list(['y', 'Step', 'Beat a tackler. Stick sideways: sidestep. Forward: fend him off. Back: spin. Press it just before he reaches you.'], ['g', 'Pass', 'Point the stick at a teammate and tap. Hold for a longer pass. Press it while being tackled to offload.'], ['u', 'Sprint', 'Tap to run flat out, tap again to stop. The yellow ring is your energy.'], ['k', 'Kick', 'Tap for a low roller. Hold for a long kick.'], ['d', 'Bomb', 'A very high kick, so your team can run under it.'])),
+    h('section', h('h3', '2. You have been tackled'), h('p', 'The small buttons choose what your team does next. You can leave them alone: the team then runs a normal play.'), pic('ruck'), list(['c', 'Hit-up', 'A big forward runs straight ahead. Safe metres.'], ['c', 'To the left', 'Spread the ball out to the left. In the side view this button says To the top.'], ['c', 'To the right', 'Spread it out to the right. In the side view: To the bottom.'], ['c', 'Inside', 'A runner cuts back towards the middle to surprise them.'], ['c', 'Out back', 'One man runs as a decoy and the ball goes behind him.'])),
+    h('section', h('h3', '3. They have the ball'), h('p', 'The same buttons turn into tackling buttons.'), pic('defend'), list(['k', 'Tackle', 'Run at him, get close, then press.'], ['d', 'Dive', 'Reaches further, but you are slower to get up.'], ['y', 'Big hit', 'Can knock the ball loose. In Full rules it can cost a penalty.'], ['g', 'Switch', 'Change to the defender nearest the ball.'])),
+    h('section', h('h3', '4. Over the try line'), h('p', 'Every button turns green and says TOUCH DOWN. Press any of them to score.'), h('h3', '5. Camera'), seg('View', [['behind', 'Behind team'], ['side', 'Side'], ['top', 'Top down']], app.opts.look ?? 'behind', (v) => app.setLook(v)), h('p', 'The View button under Pause changes it during a match.')));
+  wipe(el, h('div.panel.wide', h('header', back(app, to), h('h2', 'Controls')), h('div.scroll',guide, 
     table('With the ball',
       row('Run', 'Arrows or WASD', 'Left thumb', 'Drag anywhere on the left'), row('Sprint', 'Shift', 'Push the thumb further', 'Tired legs slow down. In Arcade it burns turbo'),
       row('Pass', 'J or Z', 'Pass', 'Point left or right of you. Press it while being tackled to offload'), row('Sprint', 'Shift', 'Sprint', 'Tap to run flat out, tap again to stop, or hold it. The ring round the button is your energy'), row('Kick', 'K, X or Space', 'Kick', 'A tap rolls it along the ground. Hold to kick long'),
@@ -141,8 +145,6 @@ export function help(app, el, to = 'home') {
       row('Big hit', 'I or V', 'Big hit', 'Can shake the ball loose. In Full rules it can cost a penalty'), row('Switch player', 'J or Z', 'Switch', 'Picks someone near the ball')),
     table('Kicking at goal',
       row('Aim', 'Left and right', 'Left thumb', 'Aim a little into the wind'), row('Kick', 'Hold K, X or Space', 'Hold Kick', 'Let go in the green')),
-    table('Two players', row('Player 1', 'W A S D, Shift, F pass, G kick, H bomb, T step, R drop, 1 to 5 plays', 'Touch or controller 1', 'Or the first controller'),
-      row('Player 2', 'Arrows, Right Shift, J pass, K kick, L bomb, I step, O drop, 6 to 0 plays', 'Controller 2', 'Or the only controller')),
     h('p.note', 'Over the try line every button is Touch down. Kick at goal: aim until the arrow turns green, press Kick, then press it again when the bar is in the green. At a kick-off or drop-out, aim, hold Kick and let go. Escape pauses. A game controller works too: A pass, B or X kick, Y bomb, LB step, RB sprint, LT field goal.'),
     h('h3', 'How rugby league works'),
     h('ul.rules', ['Your side gets six tackles to score. After the last one, the other side gets the ball.', 'You can only pass sideways or backwards. To go forward, run or kick.', 'Put the ball down over the other side’s line for a try: 4 points.',
@@ -158,7 +160,7 @@ export function credits(app, el) {
   wipe(el, h('div.panel.wide', h('header', back(app, 'home'), h('h2', 'Credits')), h('div.scroll.prose',
     h('p', 'EnJoey Rugby is a free family game. It is not connected to the NRL or to any club, league, nation or player. Player ratings are our own. Badges belong to their clubs and nations; some are original drawings.'),
     h('p', 'Squads are the 2026 line-ups as published in public team lists (Rugby League Project, Zero Tackle, nrl.com and International Rugby League match pages). Kit colours are our own approximations.'),
-    h('p', '3D drawing uses ', a('https://threejs.org', 'three.js'), ' (MIT licence). Movement comes from the ', a('http://mocap.cs.cmu.edu', 'CMU Graphics Lab motion capture database'), ', created with funding from NSF EIA-0196217.'),
+    h('p', '3D drawing uses ', a('https://threejs.org', 'three.js'), ' (MIT licence). Movement comes from the ', a('http://mocap.cs.cmu.edu', 'CMU Graphics Lab motion capture database'), ', created with funding from NSF EIA-0196217. The commentator is an Australian speaker of the ', a('https://datashare.ed.ac.uk/handle/10283/3443', 'CSTR VCTK Corpus'), ' (University of Edinburgh, CC BY 4.0), through Piper. Crowd, kicks and whistle are recordings from Freesound by Quistard, paulw2k, Dan_AudioFile, Zabuhailo and Pablo-F (CC BY 3.0 and 4.0), D.jones, Sandermotions, bittermelonheart, musita182 (CC0), and Meta Open Sound (CC BY 4.0), shortened and mixed.'),
     (() => { const box = h('details', h('summary', 'Player photos: who took them')), list = h('ul.credits'); box.append(h('p', 'From Wikimedia Commons, cropped to the player. Each is used under the licence shown, and the cropped picture may be shared under the same licence.'), list);
       box.addEventListener('toggle', async () => { if (list.childElementCount) return; try { for (const [who, file, url, by, lic, licUrl] of await (await fetch(new URL('../../data/image-credits.json', import.meta.url))).json()) list.append(h('li', h('b', who), ': ', url ? a(url, file) : file, ', by ', /^https?:/.test(by) ? a(by, by.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')) : by, ', ', licUrl ? a(licUrl, lic) : lic)); } catch { list.append(h('li', 'The list did not load. Please try again.')); } }); return box; })(),
     h('p', 'Joey’s photo and your settings stay on this device and in this page only. The game collects nothing.'))));
