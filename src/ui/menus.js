@@ -1,6 +1,7 @@
 // Menu screens. Each function fills the #menu element; `app` (main.js) holds the choices and moves between them.
 import { h, wipe } from './dom.js';
 import { badge } from './badge.js';
+import { playerPhoto } from './images.js';
 import { loadIndex, loadLeague, SKINS, teamName } from '../data/teams.js';
 import { DEFAULT_STAR } from '../data/joey.js';
 import { FORMATIONS } from '../sim/index.js';
@@ -74,7 +75,7 @@ export function lineup(app, el) {
   const f = app.opts.format, team = app.teams[0], line = app.lineup(0), slots = FORMATIONS[f];
   let pick = null; const pitch = h('div.pitch' + (f > 9 ? '.many' : '')), bench = h('div.bench');
   const x0 = Math.min(...slots.map((s) => s.x)), x1 = Math.max(...slots.map((s) => s.x)); // the shape fills the diagram, front row at the top
-  const chip = (p, small, at) => h('button.chip' + (p === pick ? '.on' : '') + (p.star ? '.star' : ''), { style: at, onclick: () => tap(p) }, h('b', String(p.n)), h('span', p.star ? p.name : p.name.split(' ').slice(-1)[0]), small);
+  const chip = (p, small, at) => h('button.chip' + (p === pick ? '.on' : '') + (p.star ? '.star' : ''), { style: at, onclick: () => tap(p) }, playerPhoto(p), h('b', String(p.n)), h('span', p.star ? p.name : p.name.split(' ').slice(-1)[0]), small);
   const tap = (p) => {
     if (!pick || pick === p) pick = pick === p ? null : p;
     else {

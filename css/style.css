@@ -152,3 +152,6 @@ table.ladder tr.me th, table.ladder tr.me td { color: var(--gold); font-weight: 
 @media (max-width: 620px) { #menu.home.show { align-items: safe flex-end; } }
 @media (max-height: 480px) { .homebox { gap: 8px; padding-bottom: 0; } .logo { font-size: clamp(30px, 12vh, 58px); } .homebox .tag { margin-bottom: 0; font-size: 14px; } .homebox .big { min-height: 44px; font-size: 18px; } .mids .mid { min-height: 40px; font-size: 13.5px; } .homebox .row .small { min-height: 36px; font-size: 13px; } }
 @media (max-height: 480px) and (min-width: 560px) { .homebox { width: min(440px, 58vw); } .mids { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; } .mids .mid { font-size: 12.5px; padding: 0 2px; letter-spacing: -.01em; } }
+
+/* The family's own pictures (src/ui/images.js) */
+.logoimg { object-fit: contain; } .face { display: block; flex: none; } .face[hidden] { display: none; } .faceimg { display: block; width: 34px; height: 34px; object-fit: cover; object-position: 50% 15%; border-radius: 50%; background: rgba(255, 255, 255, .12); }
