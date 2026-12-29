@@ -20,7 +20,8 @@ const STYLES = {
 };
 
 // Hair shines far less than skin, and in its own warm colour, or black hair turns blue under the lamps.
-export const dull = (compile) => (s) => { compile(s); s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= vec3(0.13, 0.09, 0.06); material.specularColorBlended *= vec3(0.13, 0.09, 0.06); material.specularF90 = 0.06;'); };
+export const dull = (compile, k = 0.13) => (s) => { compile(s); s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+material.specularColor *= vec3(1.0, 0.7, 0.46) * ${k.toFixed(2)}; material.specularColorBlended *= vec3(1.0, 0.7, 0.46) * ${k.toFixed(2)}; material.specularF90 = ${(k * 0.46).toFixed(3)};`); };
 
 let NOISE;
 function noise() { // red: single hairs seen end on; green: strands seen from the side; blue: each hair a little lighter or darker

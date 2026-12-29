@@ -15,11 +15,11 @@ const ALL = { ...KEYS, ...P1, ...P2, ...PLAY1, ...PLAY2 };
 const PADS = [[12, 1], [14, 2], [15, 3], [13, 4], [11, 5]]; // game controller: d-pad up, left, right, down, and right stick press = plays 1 to 5
 const PLAY_CHIPS = ['Hit-up', 'Far side', 'Near side', 'Inside', 'Out back'];
 const blank = () => ({ ...emptyInput(), play: 0 });
-const BUTTONS = ['pass', 'bomb', 'kick', 'step', 'drop'];
+const BUTTONS = ['pass', 'bomb', 'kick', 'step', 'drop'], PADDLES = [...BUTTONS, 'sprint'];
 const LABELS = { // what the pads say: with the ball, without it, kicking at goal, and when there is nothing to press
-  play: { pass: 'Pass', bomb: 'Bomb', kick: 'Kick', step: 'Step', drop: '1 pt' },
-  defend: { pass: 'Switch', bomb: 'Dive', kick: 'Tackle', step: 'Big hit' },
-  goalkick: { kick: 'Kick' }, watch: {},
+  play: { sprint: 'Sprint', pass: 'Pass', bomb: 'Bomb', kick: 'Kick', step: 'Step', drop: '1 pt' },
+  defend: { sprint: 'Sprint', pass: 'Switch', bomb: 'Dive', kick: 'Tackle', step: 'Big hit' },
+  goalkick: { kick: 'Kick' }, goalpower: { kick: 'KICK!' }, watch: {},
 };
 
 export class Input {
@@ -37,7 +37,7 @@ export class Input {
   }
   setTouch(on) { if (this.usedTouch !== on) { this.usedTouch = on; this.layer.classList.toggle('show', on && this.active); } }
   setActive(on) { this.active = on; this.clear(); this.layer.classList.toggle('show', on && this.usedTouch); }
-  clear() { this.raw = {}; this.rawTap = {}; this.tapped = {}; this.tPlay = 0; this.touch = {}; this.stick = { x: 0, z: 0, far: false }; this.stickId = null; this.base?.classList.remove('on'); this.btns && Object.values(this.btns).forEach((b) => b.classList.remove('down')); }
+  clear() { this.setRun(false); this.raw = {}; this.rawTap = {}; this.tapped = {}; this.tPlay = 0; this.touch = {}; this.stick = { x: 0, z: 0, far: false }; this.stickId = null; this.base?.classList.remove('on'); this.btns && Object.values(this.btns).forEach((b) => b.classList.remove('down')); }
   setPlays(on) { if (this.plays !== on) { this.plays = on; this.layer.classList.toggle('calls', on); } } // the five set-play chips above the pads
 
   buildTouch() {
@@ -58,13 +58,13 @@ export class Input {
       this.stick = { x: x * k, z: y * k, far: d > R * 1.18 }; base.classList.toggle('sprint', this.stick.far);
       nub.style.transform = `translate(${x * 0.8}px,${y * 0.8}px)`;
     });
-    const end = (e) => { if (e.pointerId !== this.stickId) return; this.stickId = null; this.stick = { x: 0, z: 0, far: false }; base.classList.remove('on', 'sprint'); };
+    const end = (e) => { if (e.pointerId !== this.stickId) return; this.stickId = null; this.stick = { x: 0, z: 0, far: false }; base.classList.remove('on', 'sprint'); if (e.timeStamp - (this.runAt ?? 0) > 350) this.setRun(false); };
     zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end);
     this.btns = {};
-    for (const k of BUTTONS) {
+    for (const k of PADDLES) {
       const b = document.createElement('div'); b.className = 'pad ' + k; b.innerHTML = '<b></b>'; pads.append(b); this.btns[k] = b;
-      b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); this.touch[k] = true; this.tapped[k] = true; b.classList.add('down'); });
-      const up = (e) => { e.preventDefault(); this.touch[k] = false; b.classList.remove('down'); };
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); if (k === 'sprint') return this.run(e.timeStamp); this.touch[k] = true; this.tapped[k] = true; b.classList.add('down'); });
+      const up = (e) => { e.preventDefault(); if (k === 'sprint') { if (e.timeStamp - this.runAt > 350) this.setRun(false); return; } this.touch[k] = false; b.classList.remove('down'); };
       b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
     }
     addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') this.setTouch(true); }, true);
@@ -72,11 +72,15 @@ export class Input {
   }
   mode(name) { // 'play' with the ball, 'defend' without it, 'goalkick', 'watch'
     if (this.now === name) return; this.now = name; const t = LABELS[name];
-    for (const k of BUTTONS) { this.btns[k].firstChild.textContent = t[k] ?? ''; this.btns[k].classList.toggle('off', !t[k]); if (!t[k]) this.lift(k); }
+    for (const k of PADDLES) { this.btns[k].firstChild.textContent = t[k] ?? ''; this.btns[k].classList.toggle('off', !t[k]); if (!t[k]) this.lift(k); }
     for (const n in LABELS) this.layer.classList.toggle(n, n === name);
   }
+  // Sprint: a tap switches it on or off; held down, it lasts as long as the thumb is on it. Letting go of the stick ends it.
+  run(at) { this.runAt = at; this.setRun(!this.running); }
+  setRun(on) { this.running = on; this.btns?.sprint.classList.toggle('lit', on); }
+  setEnergy(v) { const q = Math.round(v * 40) / 40; if (this.energy !== q) { this.energy = q; this.btns.sprint.style.setProperty('--e', q); this.btns.sprint.classList.toggle('low', q < 0.25); } }
   setDrop(on) { if (this.dropOn !== on) { this.dropOn = on; this.layer.classList.toggle('drop', on); if (!on) this.lift('drop'); } }
-  lift(k) { this.touch[k] = false; this.btns[k].classList.remove('down'); } // a pad that disappears under the thumb is let go
+  lift(k) { if (k === 'sprint') this.setRun(false); this.touch[k] = false; this.btns[k].classList.remove('down'); } // a pad that disappears under the thumb is let go
 
   gamepads() { return [...(navigator.getGamepads?.() ?? [])].filter((p) => p?.connected && p.mapping === 'standard'); }
   // The keys of one player: `map` gives movement and buttons, `plays` the digit keys. A tap that began and ended between two steps still counts.
@@ -94,7 +98,7 @@ export class Input {
   finish(o, touch, g, slot) {
     if (touch) {
       if (this.stickId != null) { o.x = this.stick.x; o.z = this.stick.z; }
-      o.sprint = o.sprint || this.stick.far;
+      o.sprint = o.sprint || this.stick.far || !!this.running;
       for (const k of BUTTONS) o[k] = o[k] || !!this.touch[k] || !!this.tapped[k];
       this.tapped = {};
       if (this.tPlay) { o.play = this.tPlay; this.tPlay = 0; }

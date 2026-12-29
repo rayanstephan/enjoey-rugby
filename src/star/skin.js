@@ -36,11 +36,11 @@ if (!LIGHTS.includes('soft * directLight.color')) throw new Error('three.js has 
 
 export function playerMaterial(map, { keeper = false, seed = 0 } = {}) {
   const mat = new T.MeshStandardMaterial({ map, normalMap: relief, aoMap: shade, roughnessMap: shade, roughness: 1, metalness: 0, side: T.DoubleSide, envMapIntensity: 0.9 });
-  const mood = new T.Vector4(0.15, 0, 0.05, 0), heat = { value: 0.4 }, own = { value: new T.Vector3(seed * 7.3, seed * 3.1, keeper ? 0 : 1) }, dye = { sleeve: { value: new T.Vector4() }, vee: { value: new T.Vector4() }, fringe: { value: 0 }, isArm: { value: new Float32Array(40) } };
+  const mood = new T.Vector4(0.15, 0, 0.05, 0), heat = { value: 0.4 }, own = { value: new T.Vector3(seed * 7.3, seed * 3.1, keeper ? 0 : 1) }, dye = { sleeve: { value: new T.Vector4() }, vee: { value: new T.Vector4() }, fringe: { value: 0 }, lids: { value: 0 }, young: { value: 0 },  isArm: { value: new Float32Array(40) } };
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { mood: { value: mood }, heat, own, pores: SKIN, folds: FOLDS }, dye);
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${MOOD_HEAD} varying float vUp, vArm; varying vec3 vRest; uniform float isArm[40];`).replace('#include <begin_vertex>', `#include <begin_vertex>\nvUp = normal.y; vRest = position; vArm = 0.0; for (int i = 0; i < 4; i++) vArm += skinWeight[i] * isArm[int(skinIndex[i])];\n${MOOD_VERTEX}`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D pores, folds; uniform vec3 own; uniform float heat; uniform vec4 mood; varying float vUp, vArm; varying vec3 vRest; uniform vec4 sleeve, vee; uniform float fringe; float skinPart = 0.0;')
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${MOOD_HEAD} uniform float lids; varying float vUp, vArm; varying vec3 vRest; uniform float isArm[40];`).replace('#include <begin_vertex>', `#include <begin_vertex>\nvUp = normal.y; vRest = position; vArm = 0.0; for (int i = 0; i < 4; i++) vArm += skinWeight[i] * isArm[int(skinIndex[i])];\n${MOOD_VERTEX.replace('mood.y', 'max(mood.y, lids)')}`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D pores, folds; uniform vec3 own; uniform float heat; uniform vec4 mood; varying float vUp, vArm; varying vec3 vRest; uniform vec4 sleeve, vee; uniform float fringe, young; float skinPart = 0.0;')
       .replace('#include <lights_physical_pars_fragment>', LIGHTS)
       .replace('#include <map_fragment>', `#include <map_fragment>
         bool head = vMapUv.x < 0.5 && vMapUv.y > 0.5, limb = vMapUv.x > 0.5 && vMapUv.y < 0.5 && vMapUv.y > 0.28, eye = vMapUv.x > 0.5 && vMapUv.x < 0.64 && vMapUv.y > 0.14 && vMapUv.y < 0.28, boot = vMapUv.x > 0.2 && vMapUv.y < 0.28, sock = vMapUv.x < 0.2 && vMapUv.y < 0.28;
@@ -54,7 +54,7 @@ export function playerMaterial(map, { keeper = false, seed = 0 } = {}) {
           tile = texture2D(pores, vMapUv * (head ? 9.0 : 7.0)).rgb; float blotch = texture2D(pores, vMapUv * 2.3 + own.xy, 1.0).b - 0.5;
           diffuseColor.rgb *= 1.0 + blotch * vec3(0.16, 0.30, 0.34) + (tile.b - 0.5) * vec3(0.10, 0.16, 0.18); // never one even colour
           diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), diffuseColor.rgb, 0.86);
-          if (head) diffuseColor.rgb *= mix(vec3(1.0), vec3(0.30, 0.25, 0.23), fringe * smoothstep(1.690, 1.712, vRest.y)); // the shadow under his fringe
+          if (head) diffuseColor.rgb *= mix(vec3(1.0), vec3(0.30, 0.25, 0.23), fringe * smoothstep(1.686, 1.699, vRest.y)); // the shadow under his fringe
           if (!gl_FrontFacing) diffuseColor.rgb *= 0.6; // deep in a crease
         } else if (cloth) {
           vec2 fu = vMapUv * vec2(3.0, 2.6) + own.xy; float sway = 0.5 + 0.5 * sin(mood.x * 9.0 + own.x); // the creases change as he breathes and runs
@@ -63,7 +63,7 @@ export function playerMaterial(map, { keeper = false, seed = 0 } = {}) {
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         if (skinPart > 0.5) roughnessFactor = clamp(roughnessFactor * mix(1.0, 0.74, heat) + (tile.b - 0.5) * 0.22, 0.2, 1.0);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        if (skinPart > 0.5 || cloth) normal = normalize(normal + tbn * vec3((tile.xy - 0.5) * (cloth ? 0.85 : 0.42), 0.0));`);
+        if (skinPart > 0.5 || cloth) normal = normalize(normal + tbn * vec3((tile.xy - 0.5) * (cloth ? 0.85 : 0.42 - 0.3 * young), 0.0));`);
   };
   mat.customProgramCacheKey = () => 'player'; return { mat, mood, heat, dye };
 }

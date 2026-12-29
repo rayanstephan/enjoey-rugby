@@ -18,8 +18,9 @@ const flip = (h) => ({ p: V(-h.p.x, h.p.y, h.p.z), f: V(-h.f.x, h.f.y, h.f.z), n
 const TUCKS = { R: { S: 'R', c: TUCK.c, a: TUCK.a, h: TUCK.R }, L: { S: 'L', c: V(-TUCK.c.x, TUCK.c.y, TUCK.c.z), a: V(-TUCK.a.x, TUCK.a.y, TUCK.a.z), h: flip(TUCK.R) } };
 // How much of a movement comes from the hand-made pose: [legs and hips, upper body].
 const SHARE = { pass: [0, 1], tackle: [1, 1], hit: [1, 1], dive: [1, 1], tackled: [1, 1], getup: [1, 1], ptb: [1, 1], pickup: [1, 1], down: [1, 1], ground: [1, 1], scrum: [1, 1], celebrate: [1, 1] };
-const CLIPS = { flex: 'roar' }; // celebrations that are recordings of real people
-const share = (a) => !a || (a.type === 'celebrate' && CLIPS[a.style]) ? [0, 0] : a.type === 'catch' ? (a.high ? [1, 1] : [0, 1]) : a.type === 'step' ? (a.kind === 'fend' || a.kind === 'dummy' ? [0, 1] : [1, 1]) : SHARE[a.type] ?? [0, 0];
+// Celebrations that are recordings of real people: which one, from what second of it, where he is then, and how much of the ground it covers is shown.
+const CLIPS = { flex: { clip: 'roar' }, slide: { clip: 'knees', from: 1.05, origin: [1.72, 4.95], travel: 0.5 }, leap: { clip: 'fly', travel: 0.5 } };
+const share = (a) => !a || (a.type === 'celebrate' && CLIPS[a.style]) ? [0, 0] : a.clip ? [0, 0] : a.type === 'celebrate' && (a.style ?? 'plane') === 'plane' ? [0, a.t < 2.2 ? 0.85 : 1] : a.type === 'catch' ? (a.high ? [1, 1] : [0, 1]) : a.type === 'step' ? (a.kind === 'fend' || a.kind === 'dummy' ? [0, 1] : [1, 1]) : SHARE[a.type] ?? [0, 0];
 
 function skeleton(scale) { // the bones render/anim.js works on, without a body
   const bones = {}, group = new T.Group(), root = new T.Group(); group.add(root); root.scale.setScalar(scale);
@@ -43,7 +44,7 @@ export class Player extends Arms {
     // The recorded half. A kick from the hand or the tee is a recorded kick that meets the ball at the moment the match says.
     const r = Object.assign(this.s2, s); r.holding = false; r.act = null; r.ready = s.guard && !s.carrying ? 2 : 0; r.lookAt = wt || s.carrying ? null : s.lookAt; r.idle = !!s.idle;
     if (type === 'kick' || type === 'place') { const hit = a.hit ?? (type === 'place' ? 0.9 : 0.3); if (a.t > hit - 0.55) { const late = Math.max(0, hit - 0.55), k = this.kick; k.type = a.kind === 'grubber' ? 'pass' : 'shot'; k.t = a.t - late; k.hit = hit - late; k.dur = Math.max((a.dur || 0.6) - late, k.hit + 0.3); k.power = a.power ?? 0.7; r.act = k; } }
-    if (type === 'celebrate' && CLIPS[a.style]) { const k = this.kick; k.type = 'celebrate'; k.clip = CLIPS[a.style]; k.t = a.t; k.dur = a.dur; r.act = k; } else this.kick.clip = undefined;
+    if (type === 'celebrate' && CLIPS[a.style]) { const k = this.kick; const c = CLIPS[a.style]; r.act = Object.assign(this.party ??= {}, { type: 'celebrate', t: a.t + (c.from ?? 0), dur: a.dur, origin: undefined, travel: 1 }, c); } else if (a?.clip) r.act = a;
     this.real.update(dt, r);
     if (m.mood) { m.mood.x = Math.min(m.mood.x, 0.35); if (type === 'celebrate') m.mood.w = Math.min(0.55, m.mood.w + dt * 2); }
     // Mix.

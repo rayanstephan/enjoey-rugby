@@ -35,7 +35,7 @@ export function runTackle(m) {
   if (!k) return;
   const c = m.players[k.on], d = dirOf(m, c.team), lead = m.players[k.by[0]];
   k.t += DT;
-  const f = clamp(1 - k.t / k.dur, 0, 1), w = 0.14;
+  const g = clamp(1 - k.t / k.dur, 0, 1), f = g * g, w = 0.2; // driven a step or two, then down: nobody slides on
   c.vx = lerp(c.vx, d * k.push * f, w); c.vz = lerp(c.vz, 0, w);
   k.by.forEach((i, n) => {
     const p = m.players[i], L = hyp(k.ox, k.oz) || 1, r = 0.42;

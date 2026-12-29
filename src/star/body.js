@@ -115,10 +115,11 @@ function faceMix(info) {
 const bell = (v, a, b, s) => step01(a - s, a + s, v) * (1 - step01(b - s, b + s, v));
 function fill(look, p, i) {
   const x = p[i], y = p[i + 1], z = p[i + 2], ax = Math.abs(x), W = look.wide, b = look.build ?? 0;
-  if (y > W[0][0] && y < W[W.length - 1][0] && z > -0.03) {
-    let k = 1; while (W[k][0] < y) k++; const t = (y - W[k - 1][0]) / (W[k][0] - W[k - 1][0]), u = t * t * (3 - 2 * t), d = W[k - 1][1] + (W[k][1] - W[k - 1][1]) * u, have = W[k - 1][2] + (W[k][2] - W[k - 1][2]) * u, edge = step01(0.3 * have, have, ax) * (1 - step01(0.078, 0.086, ax) * step01(1.6, 1.62, y)) * step01(-0.03, 0.02, z);
+  if (y > W[0][0] && y < W[W.length - 1][0] && z > -0.075) {
+    let k = 1; while (W[k][0] < y) k++; const t = (y - W[k - 1][0]) / (W[k][0] - W[k - 1][0]), u = t * t * (3 - 2 * t), d = W[k - 1][1] + (W[k][1] - W[k - 1][1]) * u, have = W[k - 1][2] + (W[k][2] - W[k - 1][2]) * u, edge = step01(0.3 * have, have, ax) * step01(-0.075, -0.03, z); // the ears go out with the cheeks
     p[i] += Math.sign(x) * d * edge; p[i + 2] += d * 0.35 * step01(0.015, 0.045, ax) * step01(0.03, 0.09, z);
   }
+  if (look.chin) p[i + 1] -= look.chin * (1 - step01(1.566, 1.606, y)) * step01(1.49, 1.55, y) * step01(-0.02, 0.05, z); // a longer, softer chin
   if (!b) return;
   const neck = bell(y, 1.5, 1.575, 0.03) * (ax < 0.12 ? 1 : 0); p[i] += x * 0.1 * b * neck; if (z > 0) p[i + 2] += 0.012 * b * neck; // a fuller neck and under the chin
   const trunk = bell(y, 0.86, 1.36, 0.08) * (1 - step01(0.2, 0.27, ax - Math.max(0, 1.3 - y) * 0.05)); p[i] += x * 0.11 * b * trunk; p[i + 2] += (z > 0 ? z * 0.2 : z * 0.1) * b * trunk; // chest, middle and hips
@@ -221,7 +222,7 @@ export function makePlayerMesh(info, kit, { keeper = false, detail = 512, shadow
   const sharp = (px) => { if (canvas.width === px) return; canvas.width = canvas.height = px; map.dispose(); setKit(worn); }; // a finer picture of the face for close-ups
   skeleton.bones.forEach((b, i) => { let up = b; while (up && up !== bones.armL && up !== bones.armR) up = up.parent?.isBone ? up.parent : null; dye.isArm.value[i] = up ? 1 : 0; });
   [...HELPERS].forEach((h, i) => { if (/^(arm|fore|hand)/.test(h.at)) dye.isArm.value[list.length + i] = 1; });
-  dye.fringe.value = look.style === 'joey' ? 1 : 0;
+  dye.fringe.value = look.style === 'joey' ? 1 : 0; dye.lids.value = look.lids ?? 0; dye.young.value = look.smooth ?? 0;
   setKit(kit);
   return { group, root, mesh, bones, mood, heat, scale: info.height / 180, size: k, dims: R.dims, setKit, closeUp(on, fine = true) { level(on ? 0 : home); if (home && fine) sharp(on ? 1024 : detail); },
     dispose() { gone = true; map.dispose(); mat.dispose(); mesh.skeleton.dispose(); geo.forEach((g) => g?.dispose()); hair.forEach((g) => g?.children.forEach((h) => { h.geometry.dispose(); if (!h.userData.keep) h.material.dispose(); })); group.removeFromParent(); } };

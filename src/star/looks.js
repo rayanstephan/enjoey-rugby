@@ -37,7 +37,7 @@ export const STYLES = {
   spiky: { curl: { ...FUR, layers: 18, top: 0.027, side: 0.006, taper: 0.45, fine: 1.9, sweep: (x, u, z) => [0.35 + x * 0.6, -1.1 * (1 - u), (z > 0 ? 0.75 : 1) * u - 0.5 * (1 - u)] }, fuzz: [1.5, 6], fade: 0.25 },
   wavy: { curl: { ...FUR, layers: 30, top: 0.042, side: 0.018, fine: 1.5, tufts: 0.85, sweep: (x, u, z, h) => [0.7 + x * 0.5 + 0.35 * Math.sin(h * 7 + z * 6), -1.6 * (1 - u) - 1.2 * u * max(0, z), 0.8 * u - 0.7 * (1 - u) + 0.3 * Math.sin(h * 6 + x * 7)] }, fuzz: [2, 7] },
   fringe: { curl: { ...FUR, layers: 28, top: 0.031, side: 0.008, taper: 0.4, fine: 1.8, tufts: 0.8, sweep: (x, u, z) => [0.5 + x * 0.6, -1.2 * (1 - u) - 1.9 * u * max(0, z), 1.25 * u - 0.5 * (1 - u)] }, fuzz: [1.5, 6], fade: 0.2 },
-  joey: { curl: { ...FUR, layers: 24, top: 0.036, side: 0.007, taper: 0.45, fine: 1.9, tufts: 0.8, sweep: (x, u, z) => [0.35 + x * 0.6, -1.2 * (1 - u) - 1.6 * u * max(0, z), 1.2 * u - 0.5 * (1 - u)], locks: 2900, comb: 1, len: [0.055, 0.012], front: 0.08, wide: 0.0042, flat: 0.6, bright: 1 }, fuzz: [2, 6], fade: 0.2 }, // short sides, a long top combed forward into a fringe
+  joey: { own: 1, fuzz: [2, 5], fade: 0.2 }, // his own hair, from the photo: see ownHair
   swept: { curl: { ...FUR, layers: 24, top: 0.03, side: 0.006, taper: 0.5, fine: 2, sweep: (x, u, z) => [x * 0.5, 0.2 * u - 0.8 * (1 - u), -1.5 * u - 0.6 * (1 - u)] }, fuzz: [1.5, 6], fade: 0.35 },
   slick: { shape: 'slick', top: 1, side: 0.9 }, tied: { shape: 'tied', top: 0.7, side: 0.55, locks: { locks: 0.01, len: [0.02, 0.02], comb: 3, wide: 0.01, bun: 1, bright: 1.7 } }, messy: { curl: { ...FUR, layers: 28, top: 0.041, side: 0.007, taper: 0.5, at: [0.52, 0.8], fine: 1.4, tufts: 0.9, sweep: (x, u, z) => [0.5 * Math.sin(z * 7 + 1) + x * 0.6, -1.1 * (1 - u) - 0.9 * u * max(0, z), (0.7 + 0.6 * Math.sin(x * 8)) * u - 0.5 * (1 - u)] }, fuzz: [1.5, 6], fade: 0.25 },
   ringlets: { curl: { layers: 6, top: 0.022, side: 0.004, at: [0.5, 0.75], locks: 1500, len: [0.07, 0.03], curl: 0.0085, turns: 1.9, wide: 0.0055 }, fade: 0.3, fuzz: [1.5, 7] },
@@ -72,6 +72,20 @@ function hairMaterial(name, color, fade) {
   m.onBeforeCompile = dull(m.onBeforeCompile); m.customProgramCacheKey = () => 'hair-shape'; return m;
 }
 
+// The star's own hair (tools/hair.py): a shape over the head with the hair of the family photo on it. A second, thinner coat of single hairs
+// over the first softens the outline and the edge.
+function ownHair(look) {
+  const M = look.mane, tint = new T.Color(look.hair), base = new T.Color('#30211a'), make = (out, cover) => {
+    const n = M.pos.length / 3, P = new Float32Array(M.pos.length); for (let i = 0; i < n * 3; i++) P[i] = M.pos[i] + M.nor[i] * out;
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(P, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(M.nor, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(M.uv, 2)); g.setIndex(M.index);
+    const m = new T.MeshStandardMaterial({ map: M.map, color: look.hair === '#30211a' ? '#ffffff' : new T.Color(tint.r / base.r, tint.g / base.g, tint.b / base.b), bumpMap: M.map, bumpScale: 2.2, roughness: 0.62, side: T.DoubleSide, envMapIntensity: 0.35, alphaToCoverage: true });
+    m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      float hairs = dot(texture2D(map, vMapUv * vec2(3.0, 0.35)).rgb, vec3(3.0)); diffuseColor.a = ${cover ? 'diffuseColor.a * smoothstep(CUT, CUT + 0.12, hairs) * smoothstep(5.0, 1.5, fwidth(vMapUv.x) * 2048.0)' : 'smoothstep(0.35, 0.65, diffuseColor.a)'}; if (diffuseColor.a < 0.06) discard;`.replaceAll('CUT', (0.4 + cover).toFixed(2))); };
+    m.onBeforeCompile = dull(m.onBeforeCompile, 0.35); m.customProgramCacheKey = () => 'own-hair' + cover; const h = new T.Mesh(g, m); h.frustumCulled = false; return h;
+  };
+  return [make(0, 0), make(0.0016, 0.1), make(0.0034, 0.25)];
+}
+
 const BROWN = new T.Color('#6a4a38'); // beards are a little lighter than the hair
 const shared = new Map();
 function shapedHair(S, scalp, color, size) {
@@ -93,6 +107,7 @@ function shapedHair(S, scalp, color, size) {
 export function makeLook(look, scalp, face, { near, seed }) {
   const S = { ...STYLES[look.style], ...look.cut }, out = [];
   if (S.curl && look.cut) S.curl = { ...S.curl, top: S.curl.top * (look.cut.top ?? 1), side: S.curl.side * (look.cut.side ?? 1) }; // cut: his own version of the style
+  if (S.own && look.mane) { out.push(...ownHair(look)); return out; }
   if (S.shape) out.push(shapedHair(S, scalp, look.hair, 1));
   if (S.fuzz && !S.curl) out.push(makeHair({ layers: 5, side: S.fuzz[0] / 1000, top: (S.fuzz[1] + (near ? 0 : 4)) / 1000, dense: 1 }, scalp, look.hair, { seed, near }));
   if (S.curl) out.push(makeHair({ dense: 1, puff: 1, ...S.curl }, scalp, look.hair, { seed, near }));

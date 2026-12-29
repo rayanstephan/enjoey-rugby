@@ -3,8 +3,12 @@
 const EXT = ['png', 'jpg', 'webp'], found = new Map();
 export const slug = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/['\u2019.]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const load = (url) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(url); i.onerror = () => ok(null); i.src = url; });
-function find(path) { // the address of the picture, or null; each one is looked for only once
-  if (!found.has(path)) found.set(path, (async () => { for (const e of EXT) { const u = await load(new URL(`../../${path}.${e}`, import.meta.url).href); if (u) return u; } return null; })());
+const packs = new Map(), pack = (name) => { if (!packs.has(name)) packs.set(name, fetch(new URL(`../../packs/${name}.json`, import.meta.url)).then((r) => (r.ok ? r.json() : {})).catch(() => ({}))); return packs.get(name); }; // tools/pack-images.py makes them
+function find(path) { // the address of the picture, or null; each one is looked for only once: in its pack, then as a file of its own
+  if (!found.has(path)) found.set(path, (async () => {
+    const [kind, a, b] = path.split('/'), own = kind === 'logos' ? (await pack('logos'))[a] : b ? (await pack(a))[b] : null; if (own) return own;
+    for (const e of b ? ['jpg', 'png', 'webp'] : EXT) { const u = await load(new URL(`../../${path}.${e}`, import.meta.url).href); if (u) return u; } return null;
+  })());
   return found.get(path);
 }
 const pic = (src, cls, size) => { const i = new Image(size, size); i.src = src; i.alt = ''; i.className = cls; return i; };

@@ -3,9 +3,10 @@ import json,struct,sys,numpy as np
 sys.path.insert(0,'/home/claude/face-work/work')
 from lm import LM
 A='/home/claude/star/assets/'
+import base64
 T={'int16':'<i2','uint16':'<u2','uint8':'u1','int8':'i1'}
 def op(f):
-    b=open(A+f,'rb').read();n=struct.unpack('<I',b[:4])[0];h=json.loads(b[4:4+n]);at=4+n
+    b=base64.b64decode(json.load(open(A+f.replace('.bin','.json'))));n=struct.unpack('<I',b[:4])[0];h=json.loads(b[4:4+n]);at=4+n
     def g(o):
         for k,v in list(o.items()):
             if isinstance(v,list) and len(v)==3 and isinstance(v[0],str) and v[0] in T: o[k]=np.frombuffer(b,T[v[0]],v[2],at+v[1])
@@ -60,8 +61,9 @@ for it in range(14):
 p=pos+np.tensordot(x,mv,1)
 err=[np.hypot(*((p[W[k][0]].T@W[k][1])[:2]-ph[k]*sc-np.array([0,e0[1]])))*1000 for k in keys];print('scale',round(sc,3),'eye y',e0[1],'landmark miss mm: mean',np.mean(err).round(2),'max',np.max(err).round(2))
 print({k:round(float(v),2) for k,v in zip(names,x) if abs(v)>.12})
+for n_,v_ in {'mouthCorners':.75,'round':.35,'cheekFull':.45,'jawBones':-.35,'square':-.2,'browTilt':-.25,'lipTopFull':.2}.items(): x[names.index(n_)]+=v_ # what the landmarks do not show: his soft jaw, full cheeks and slight smile
 json.dump([round(float(v),3) for v in x],open('/tmp/sliders.json','w'))
 
-wide=[[1.535,0,.03],[1.5686,.0085,.026],[1.5916,.0105,.043],[1.6335,.0095,.058],[1.6707,.003,.06],[1.705,0,.06]] # height, metres further out, half width before: read off the first fit against the photo's outline
+wide=[[1.535,0,.03],[1.5686,.0125,.026],[1.5916,.0175,.043],[1.6335,.0150,.058],[1.6707,.0070,.06],[1.705,0,.06]] # height, metres further out, half width before: read off the first fit against the photo's outline
 q='/home/claude/star/src/star/look.js'
-open(q,'w').write("// Joey's looks on the close-up body. face: how the head differs from the plain one, fitted to the family photo (tools/face_fit.py);\n// wide: how much further out his cheeks and jaw go, [height, metres]; build: how solid his frame is.\nexport const LOOK = {\n  skin: '#c4917b', hair: '#30211a', eyes: '#3a2318', style: 'joey', beard: 0, build: 0.8,\n  face: ["+', '.join(f'{v:.3g}' for v in x)+"],\n  wide: "+json.dumps(wide)+",\n};\n// His own face, unwrapped for this head from the family photo.\nexport const faceReady = new Promise((done) => { const i = new Image(); i.onload = () => { LOOK.photo = i; done(i); }; i.onerror = () => done(null); i.src = new URL('../../img/joey-close.png', import.meta.url).href; });\n")
+open(q,'w').write("// Joey's looks on the close-up body. face: how the head differs from the plain one, fitted to the family photo (tools/face_fit.py);\n// wide: how much further out his cheeks and jaw go, [height, metres]; build: how solid his frame is.\nexport const LOOK = {\n  skin: '#c4917b', hair: '#30211a', eyes: '#3a2318', style: 'joey', beard: 0, build: 1.2, chin: 0.008, lids: 0.2, smooth: 1,\n  face: ["+', '.join(f'{v:.3g}' for v in x)+"],\n  wide: "+json.dumps(wide)+",\n};\n// His own face and hair, unwrapped for this head from the family photo.\nimport { mane } from './mane.js';\nconst face = new Promise((done) => { const i = new Image(); i.onload = () => { LOOK.photo = i; done(i); }; i.onerror = () => done(null); i.src = new URL('../../img/joey-close.png', import.meta.url).href; });\nexport const faceReady = Promise.all([face, mane.then((m) => { LOOK.mane = m; })]);\n")

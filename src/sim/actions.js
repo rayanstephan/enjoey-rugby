@@ -53,13 +53,17 @@ export function startGround(m, p, quick = false) {
 // kind: 'tackle' (standing), 'dive' (longer reach), 'hit' (big hit)
 export function startTackle(m, p, kind) {
   if (p.act?.lock || p.tackleCd > 0 || m.ball.owner === p.i) return;
-  const c = m.players[m.ball.owner] ?? m.ball, dx = c.x + c.vx * 0.12 - p.x, dz = c.z + c.vz * 0.12 - p.z, L = hyp(dx, dz) || 1;
+  const c = m.players[m.ball.owner] ?? m.ball, me = human(m, p), run = hyp(c.vx, c.vz), gap = dist(p, c);
+  // A runner just out of arm's reach is brought down with a dive at the legs: the tackle button picks the right tackle for a person.
+  if (me && kind === 'tackle' && m.ball.owner >= 0 && gap > 1.7 + run * 0.06 && gap < 4.4) kind = 'dive';
+  const lead = me ? clamp(gap / (run * 0.35 + 7.5), 0.08, 0.45) : 0.12, dx = c.x + c.vx * lead - p.x, dz = c.z + c.vz * lead - p.z, L = hyp(dx, dz) || 1; // go where he will be, not where he is
   // Lunge at the carrier if he is near, otherwise go the way we are facing.
-  const near = L < (kind === 'dive' ? 4.2 : 3), ux = near ? dx / L : Math.sin(p.face), uz = near ? dz / L : Math.cos(p.face), sp = hyp(p.vx, p.vz);
+  const near = L < (kind === 'dive' ? 4.2 : 3) + (me ? 0.8 : 0), ux = near ? dx / L : Math.sin(p.face), uz = near ? dz / L : Math.cos(p.face), sp = hyp(p.vx, p.vz);
   const v = kind === 'dive' ? Math.max(7.8, sp + 0.8) : kind === 'hit' ? Math.max(6.8, sp) : Math.max(5.6, sp * 0.95);
-  p.vx = ux * v; p.vz = uz * v; p.face = Math.atan2(ux, uz);
+  const w = me && near ? Math.min(10.5, Math.max(v, run * 0.8 + (kind === 'dive' ? 3.4 : 2))) : v; // he throws himself at a fast runner
+  p.vx = ux * w; p.vz = uz * w; p.face = Math.atan2(ux, uz);
   p.act = { type: kind, t: 0, dur: { tackle: 0.4, dive: 0.95, hit: 0.5 }[kind], lock: true, tried: false };
-  p.tackleCd = { tackle: 0.65, dive: 1.5, hit: 1.2 }[kind];
+  p.tackleCd = { tackle: 0.65, dive: 1.5, hit: 1.2 }[kind] * (me ? 0.7 : 1);
 }
 
 // ---- Carrying it on, every tick -------------------------------------------------------------
@@ -81,6 +85,8 @@ export function runAction(m, p) {
       p.vx *= f; p.vz *= f;
       contest(m, p, a);
     }
+    else if (!m.tk?.by.includes(p.i)) { p.vx *= 0.8; p.vz *= 0.8; } // the tackle is made: he stops with his man, he does not slide on
+    if (a.type === 'dive' && a.t > 0.3) { p.vx *= 0.93; p.vz *= 0.93; } // chest on the grass
   } else if (['down', 'getup'].includes(a.type)) { p.vx *= 0.88; p.vz *= 0.88; }
   else if (a.type === 'ground') { p.vx *= 0.95; p.vz *= 0.95; }
   else if (a.type === 'step') { p.vx += (Math.sin(a.a) * a.v - p.vx) * 0.26; p.vz += (Math.cos(a.a) * a.v - p.vz) * 0.26; }
@@ -109,7 +115,7 @@ function contest(m, p, a) {
   const c = m.players[m.ball.owner];
   if (a.tried || m.phase !== 'play' || !c || c.team === p.team || a.t < 0.03 || a.t > (a.type === 'dive' ? 0.5 : 0.3)) return;
   const at = { x: p.x + Math.sin(p.face) * 0.35, z: p.z + Math.cos(p.face) * 0.35 };
-  if (dist(at, c) > { tackle: 0.85, dive: 1.12, hit: 0.88 }[a.type]) return;
+  if (dist(at, c) > { tackle: 0.85, dive: 1.12, hit: 0.88 }[a.type] + (human(m, p) ? HELP[m.difficulty].reach : 0)) return;
   a.tried = true;
   let again = false;
   if (!p.onside && rulesOf(m).offside) {
@@ -121,12 +127,12 @@ function contest(m, p, a) {
   const lv = levelOf(m, p.team), help = HELP[m.difficulty], sp = hyp(c.vx, c.vz);
   const vx = sp > 0.5 ? c.vx / sp : Math.sin(c.face), vz = sp > 0.5 ? c.vz / sp : Math.cos(c.face), L = dist(p, c) || 1;
   const front = (vx * (p.x - c.x) + vz * (p.z - c.z)) / L; // 1 head on, -1 from behind
-  let chance = { tackle: 0.92, dive: 0.86, hit: 0.72 }[a.type] + (p.r.tac - c.r.str * 0.5 - c.r.agi * 0.5) / 130 + (p.r.str - c.r.str) / 280 - Math.max(0, sp - 5.5) * 0.02;
+  let chance = { tackle: 0.92, dive: 0.86, hit: 0.72 }[a.type] + (p.r.tac - c.r.str * 0.5 - c.r.agi * 0.5) / 130 + (p.r.str - c.r.str) / 280 - Math.max(0, sp - 5.5) * (human(m, p) ? 0.004 : 0.02); // a person who gets to a fast runner has done the hard part
   chance += human(m, p) ? help.win : lv.win;
   if (human(m, c)) chance -= help.slip;
   if (front < -0.3) chance -= a.type === 'hit' ? 0.25 : 0.05;
   chance -= (m.format - 7) * 0.005; // more tacklers about in the big game, so each is a little less sure
-  if (m.broke) chance -= 0.14; // one on one in open field
+  if (m.broke) chance -= human(m, p) ? 0.03 : 0.14; // one on one in open field
   if (m.fire === c.team) chance -= 0.12;
   if (c.guard > 0) chance *= c.guardKind === 'fend' ? (a.type === 'dive' ? 0.85 : 0.5) : c.guardKind === 'dummy' ? 0.7 : 0.42;
   if (rnd(m) > clamp(chance, 0.08, 0.97)) {

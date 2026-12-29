@@ -241,8 +241,8 @@ export class MatchView {
     // Kick at goal: an arrow on the grass, longer as the power fills, and a pointer hanging over the bar.
     const aim = k && (k.stage === 'aim' || k.stage === 'run'); this.arrow.visible = this.mark.visible = !!aim;
     if (aim) {
-      const at = this.aimAt(k, k.aim ?? 0), L = 3.2 + 4.5 * (k.power ?? 0); this.arrow.position.set(k.x + at.ux * 0.45, 0.03, k.z + at.uz * 0.45); this.arrow.rotation.y = Math.atan2(at.ux, at.uz); this.arrow.scale.set(1, 1, L);
-      this.arrow.material.color.setHSL(0.13 - 0.12 * clamp((k.power ?? 0) * 1.4 - 0.4, 0, 1), 1, 0.6);
+      const at = this.aimAt(k, (k.aim ?? 0) + (k.drift ?? 0)), on = Math.abs(at.z) < m.pitch.postW / 2 - 0.35, L = 3.2 + 4.5 * (k.power ?? 0); this.arrow.position.set(k.x + at.ux * 0.45, 0.03, k.z + at.uz * 0.45); this.arrow.rotation.y = Math.atan2(at.ux, at.uz); this.arrow.scale.set(1, 1, L);
+      this.arrow.material.color.set(on ? '#3ee07a' : '#ff6a4a'); this.mark.material.color.set(on ? '#3ee07a' : '#ff6a4a'); k.on = on; // green: between the posts. Seen by the kick panel too.
       const s = clamp(at.d / 34, 0.4, 1.5); this.mark.position.set(at.x, m.pitch.barH + 2.1 * s + Math.sin(now / 240) * 0.12, at.z); this.mark.scale.setScalar(s); this.mark.rotation.y += dt * 2;
     }
   }
@@ -262,7 +262,7 @@ export class MatchView {
     if (s) { tx = lerp(bx, s.x, 0.45); tz = lerp(bz, s.z, 0.45) * 0.8; } // a high kick: show who is under it
     if (m.phase === 'score') {
       let h = null; for (let i = m.scorers.length - 1; i >= 0 && !h; i--) if (m.scorers[i].kind === 'try') h = m.scorers[i];
-      const p = h && m.players[h.by]; if (p && m.phaseT > 0.9) { tx = p.x; tz = p.z; near = lerp(0.36, 0.22, this.tall); low = 1; }
+      const p = h && m.players[h.by]; if (p && m.phaseT > 0.9) { tx = p.x; tz = p.z; near = m.phaseT < 2.9 ? lerp(0.23, 0.16, this.tall) : lerp(0.36, 0.24, this.tall); low = 1; } // close on the scorer, then wide enough for his team
     } else if (m.phase === 'full' || m.phase === 'half') near = 0.85;
     const half = this.dist * Math.tan((this.cam.fov * Math.PI) / 360) * this.cam.aspect, lim = Math.max(0, P.length / 2 + P.inGoal + 2 - half * 0.95);
     if (near === 1) { tx = clamp(tx, -lim, lim); tz = clamp(tz, -P.width / 2 + 9, P.width / 2 - 6); }

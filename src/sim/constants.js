@@ -41,7 +41,8 @@ export const RULES = {
 };
 export const POINTS = { try: 4, conversion: 2, penalty: 2, field: 1, longField: 2 };
 // Celebrations after a try, and the set plays a side can call (index = the input's `play` value).
-export const CELEBRATIONS = ['plane', 'slide', 'dance', 'flex', 'spin'];
+export const CELEBRATIONS = ['plane', 'slide', 'dance', 'flex', 'spin', 'leap'];
+export const JOIN_IN = ['leap', 'flex', 'plane', 'leap', 'dance']; // what the others do when they get to him
 export const PLAYS = [null, 'hitup', 'far', 'near', 'crossover', 'back'];
 
 // How long things take, seconds.
@@ -50,13 +51,13 @@ export const TIMES = {
   getup: 0.38, heel: 0.3,              // back on his feet, ball heeled
   dead: 1.15, tap: 0.75, scrum: 1.7,   // pauses before play goes on
   kickoff: 1.2, human: 7,              // computer kick-off delay; a person has this long
-  score: 3, half: 4.5,                 // celebration and half-time
-  goalHuman: 12, goalCpu: 1.1, goalDone: 1.3,
+  score: 5, half: 4.5,                 // celebration and half-time
+  goalHuman: 60, goalCpu: 1.1, goalDone: 1.3,
   autoGround: 0.5,
   bunker: 3, bunkerEnd: 4,             // the Bunker's verdict comes at 3 s, play carries on at 4 s
 };
 // Skill drills (one person, no clock): the pause between rounds, the time a round may take, and when a kick is taken for a person who does nothing.
-export const DRILL = { pause: 1.2, limit: 12, kickAuto: 6 };
+export const DRILL = { pause: 1.2, limit: 12, kickAuto: 10 };
 // The match clock runs at full speed in open play and slower while the ruck is being cleared.
 export const CLOCK = { play: 1, ruck: 0.2 };
 
@@ -81,7 +82,8 @@ export const TEAMMATE = { easy: { ...mate, win: 0.03, tackle: 6 }, medium: mate,
 // Help for the person playing: added to their tackles, taken off tackles on them, their error multiplier,
 // and how readily their man takes hold of a runner by himself, per second.
 // wait: seconds after the ruck before somebody who was offside may join in.
-export const HELP = { easy: { win: 0.24, slip: 0.05, err: 0.45, grab: 9, wait: 1.1 }, medium: { win: 0.08, slip: 0.04, err: 0.7, grab: 5, wait: 1.9 }, hard: { win: 0, slip: 0, err: 0.95, grab: 3, wait: 2.6 } };
+// reach, chase: how much further a person's tackler reaches (m), and how far he is steered on to the runner's line while the stick points his way.
+export const HELP = { easy: { win: 0.24, slip: 0.05, err: 0.45, grab: 9, wait: 1.1, reach: 0.5, chase: 0.6, hunt: 1.1 }, medium: { win: 0.08, slip: 0.04, err: 0.7, grab: 6, wait: 1.9, reach: 0.35, chase: 0.45, hunt: 1.06 }, hard: { win: 0, slip: 0, err: 0.95, grab: 3, wait: 2.6, reach: 0.22, chase: 0.3, hunt: 1.03 } };
 
 // The power meter: `need` is where the kick starts to clear the bar, `sweet` where it starts to be over-hit.
 // Goal kicks. aim -1..1 turns the kick by up to `spread` either side of the middle of the posts.

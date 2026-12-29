@@ -1,6 +1,6 @@
 // The match itself: one plain-data state object and a step function that moves it on by 1/60 s.
 // No drawing, sound or page code in here, so it can run in tests, or on a host for online play.
-import { BALL, CELEBRATIONS, CLOCK, DT, FORMATS, GOAL, HELP, RUN, TIMES } from './constants.js';
+import { BALL, CELEBRATIONS, CLOCK, DT, FORMATS, GOAL, HELP, RUN, TIMES, JOIN_IN } from './constants.js';
 import { clamp, dist, hyp, lerp, rnd } from './util.js';
 import { flyBall, newBall } from './ball.js';
 import { integrate, movePlayer, newPlayer, newStats, pst, separate, turnTo } from './players.js';
@@ -85,8 +85,11 @@ function idle(m, p) {
   if (!fit(p)) { p.tx = (p.team ? 1 : -1) * (5 + p.slot.num * 0.35); p.tz = -m.pitch.width / 2 - 2.6; v = steer(p); mult = 0.6; }
   else if (m.phase === 'score') {
     const s = m.players[m.tryAt.by];
-    if (p === s) { if (m.phaseT > 0.9 && !p.act) p.act = { type: 'celebrate', t: 0, dur: 3, lock: false, style: celeStyle(m, p) }; }
-    else if (p.team === s.team) { p.tx = s.x; p.tz = s.z; if (dist(p, s) > 1.5) { v = steer(p); run = dist(p, s) < 40; } else if (!p.act) p.act = { type: 'celebrate', t: 0, dur: 2.2, lock: false, style: celeStyle(m, p) }; }
+    if (p === s) { if (m.phaseT > 0.9 && !p.act) p.act = { type: 'celebrate', t: 0, dur: 4, lock: false, style: celeStyle(m, p) };
+      if (p.act?.type === 'celebrate' && p.act.style === 'plane' && p.act.t < 2.2) { const a = (p.act.a ??= Math.atan2(-Math.sign(p.x) * 0.1, (p.z >= 0) === (Math.abs(p.z) < m.pitch.width * 0.3) ? 1 : -1)) + Math.sin(p.act.t * 2.4) * 0.8; v = { x: Math.sin(a) * 0.95, z: Math.cos(a) * 0.95 }; mult = 1; } } // arms out, swerving off across the in-goal
+    else if (p.team === s.team) { // he has his moment first; then they come in and stand round him
+      const a = p.i * 2.4, R = 1.7 + (p.i % 3) * 0.7, wait = m.phaseT < 2.2; p.tx = s.x + Math.sin(a) * R; p.tz = s.z + Math.cos(a) * R; const far = hyp(p.tx - p.x, p.tz - p.z);
+      if (far > 0.6 && !p.act) { v = steer(p); run = !wait && far > 5 && far < 40; if (wait) mult = 0.6; } else if (!p.act) p.act = { type: 'celebrate', t: 0, dur: 2.4, lock: false, style: p.cele ? celeStyle(m, p) : JOIN_IN[(p.i + m.scorers.length) % JOIN_IN.length] }; }
     else { p.tx = dirOf(m, s.team) * (m.pitch.length / 2); p.tz = p.z * 0.6; v = steer(p); mult = 0.45; }
   }
   movePlayer(p, v.x, v.z, run, mult);
@@ -106,7 +109,15 @@ function moveLive(m, p, inp, ci) {
       // Help a receiver on to the ball: fully with the stick at rest, partly otherwise.
       const w = L < 0.2 ? 1 : 0.75; v = { x: lerp(inp.x, v.x, w), z: lerp(inp.z, v.z, w) }; sprint = sprint || inp.sprint;
     } else if (b.owner < 0 && b.kick && !wait) { if (L > 0.2) { const near = dist(p, p.chase) < 5 ? 0.6 : 0.3; v = { x: lerp(inp.x, v.x, near), z: lerp(inp.z, v.z, near) }; sprint = inp.sprint || sprint; } }
-    else if (L > 0.2) { v = { x: inp.x, z: inp.z }; sprint = inp.sprint; }
+    else if (L > 0.2) {
+      v = { x: inp.x, z: inp.z }; sprint = inp.sprint;
+      // Chasing the man with the ball: while the stick points his way, run the line that cuts him off, and find a little extra pace.
+      const c = m.players[b.owner], h = HELP[m.difficulty];
+      if (m.phase === 'play' && c && c.team !== p.team && !m.tk) {
+        const D = dist(p, c), t = clamp(D / 8.5, 0, 1.3), ix = c.x + c.vx * t - p.x, iz = c.z + c.vz * t - p.z, I = hyp(ix, iz) || 1, dot = (inp.x * (c.x - p.x) + inp.z * (c.z - p.z)) / (L * (D || 1)), k = D < 18 ? h.chase * clamp((dot - 0.15) / 0.5, 0, 1) : 0;
+        v = { x: lerp(inp.x, (ix / I) * L, k), z: lerp(inp.z, (iz / I) * L, k) }; if (sprint && k > 0) mult *= h.hunt;
+      }
+    }
   }
   if (has) mult *= m.broke ? RUN.free : RUN.carry;
   if (m.fire === p.team && has) mult *= 1.06;

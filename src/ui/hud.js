@@ -15,7 +15,7 @@ export class Hud {
     this.infoOf = infoOf; this.kits = kits; this.sides = teams.map((t, i) => { const k = kits[i]; return h('span.side', h('i', { style: { background: `linear-gradient(90deg, ${k.shirt} 50%, ${k.pattern === 'plain' ? k.shorts : k.shirt2} 50%)` } }), t.short); });
     this.score = h('b.nums', '0 – 0'); this.clock = h('span.clock', '1′'); this.count = h('div.count'); this.cap = h('div.caption', { role: 'status' });
     this.name = h('strong'); this.stam = h('i'); this.turbo = h('i'); this.turboBar = h('div.turbo', this.turbo); this.power = h('div.power', h('i')); this.banner = h('div.banner'); this.flash = h('div.flash'); this.hint = h('div.hint');
-    this.kick = { what: h('strong'), far: h('span'), wind: h('b'), zone: h('u'), fill: h('i'), tip: h('small') }; const K = this.kick; this.kickBox = h('div.kickpanel', h('div.kicktop', K.what, K.far, K.wind), h('div.meter', K.zone, K.fill), K.tip);
+    this.kick = { what: h('strong'), far: h('span'), wind: h('b'), zone: h('u'), fill: h('i'), tip: h('small'), step: h('em') }; const K = this.kick; this.kickBox = h('div.kickpanel', h('div.kicktop', K.what, K.far, K.wind), K.step, K.meter = h('div.meter', K.zone, K.fill), K.tip);
     this.who = h('div.who', this.name, h('div.stam', this.stam), this.turboBar, this.power);
     this.name2 = h('strong'); this.who2 = h('div.who2', this.name2); this.two = humans > 1; this.who2.classList.toggle('on', this.two);
     this.replayTag = h('div.replaytag', 'REPLAY'); this.bkCheck = h('span'); this.bkCall = h('span'); this.bkVerdict = h('strong.verdict'); this.bunkerBox = h('div.bunker', h('b', 'THE BUNKER'), this.bkCheck, this.bkCall, this.bkVerdict);
@@ -41,7 +41,7 @@ export class Hud {
       const p = this.infoOf(e.p);
       switch (e.type) {
         case 'try': { const as = e.assist >= 0 ? this.infoOf(e.assist) : null; this.big(3.4, badge(this.teams[e.team], 74), h('div', h('b', 'TRY!'), h('strong', p ? `${p.n}  ${p.name}` : teamName(this.teams[e.team])), as && h('small', `Set up by ${as.name}`))); break; }
-        case 'goal': { const k = { conversion: 'Conversion', penalty: 'Penalty goal', field: 'Field goal' }[e.kind] ?? 'Goal'; if (e.good) this.call(`${k}!`, `${p?.name ?? ''}  +${e.pts}`, e.team, 'good', 2.2); else this.call(`${k} missed`, p?.name, e.team, 'bad', 1.8); break; }
+        case 'goal': { const k = { conversion: 'Conversion', penalty: 'Penalty goal', field: 'Field goal' }[e.kind] ?? 'Goal'; if (e.good) this.call(`${k}!`, `${p?.name ?? ''}  +${e.pts}`, e.team, 'good', 2.2); else this.call(`${k} missed`, e.why || p?.name, e.team, 'bad', 1.8); break; }
         case 'penalty': this.call('Penalty', [this.why(e.why), ball(e.team)].filter(Boolean).join('. '), e.team, 'warn', 1.9); break;
         case 'sixagain': this.call('Six again', this.nick(e.team), e.team, 'good', 1.4); break;
         case 'touch': if (e.kind === '4020' || e.kind === '2040') this.call(e.kind === '4020' ? '40/20!' : '20/40!', ball(e.team), e.team, 'good', 2.2); else this.call(e.kind === 'full' ? 'Out on the full' : 'Into touch', ball(e.team), e.team); break;
@@ -90,7 +90,11 @@ export class Hud {
     const a = g.need ?? 0.72, b = g.sweet ?? a + 0.2; // enough to clear the bar, up to where it starts to spray
     this.put('gz', a + ',' + b, () => { K.zone.style.left = a * 100 + '%'; K.zone.style.width = (b - a) * 100 + '%'; });
     this.put('gp', Math.round(Math.min(1, g.power || 0) * 100), (v) => { K.fill.style.width = v + '%'; });
-    this.put('gt', g.stage, (v) => { K.tip.textContent = v === 'aim' ? 'Aim with the stick. Hold Kick, let go in the green.' : 'Here it goes…'; });
+    const st = g.stage !== 'aim' ? 'go' : g.charge >= 0 ? 'power' : g.on ? 'good' : 'aim';
+    this.put('gt', st, (v) => {
+      this.kickBox.classList.toggle('aiming', v === 'aim' || v === 'good'); K.step.textContent = { aim: '1. Aim', good: '1. Aim: on target!', power: '2. Power', go: 'Here it goes…' }[v];
+      K.tip.textContent = { aim: 'Move left or right until the arrow turns green.', good: 'Now press Kick to set your power.', power: 'Press Kick again when the bar is in the green.', go: '' }[v];
+    });
   }
   // The bunker panel: what is being checked, the on-field call, then the verdict in green or red for the rest of the phase.
   bunker(m) {

@@ -47,14 +47,17 @@ export function startGoalKick(m, { kind, team, x, z }) {
     b++;
     return { x: gx + d * 0.9, z: (b % 2 ? 1 : -1) * (3.6 + b * 0.75) };
   });
+  for (const p of m.players) if (p.act?.type === 'celebrate') p.act = null;
   t.face = Math.atan2(fx, fz);
   const [need, sweet] = GOAL.zone[m.difficulty];
   m.phase = 'goalkick'; m.phaseT = 0; m.restart = null; m.ruck = null; m.line = null; m.next = null; m.tk = null;
   m.goalKick = {
     team, taker: t.i, kind, x, z, aim: 0, power: 0, wind: m.wind.x * -fz + m.wind.z * fx, stage: 'aim', good: null, human,
     ctrl: m.controllers.findIndex((c) => c.team === team), // the first controller on the side takes it, -1 for the computer
-    dir: t.face, dist: L, need, sweet, speed: speedFor(L, P.barH), t: 0, charge: -1, armed: false, fx, fz,
+    dir: t.face, dist: L, need, sweet, speed: speedFor(L, P.barH), t: 0, charge: -1, armed: false, down: false, held: 0, drift: 0, fx, fz,
   };
+  // How far the wind will push the ball, in units of aim: the marker on the posts allows for it, except on hard.
+  if (human && m.difficulty !== 'hard') m.goalKick.drift = -aimFor(m, m.goalKick);
   // A person does not start perfectly lined up on the harder levels.
   if (human) m.goalKick.aim = { easy: 0, medium: 0.25, hard: 0.5 }[m.difficulty] * (rnd(m) < 0.5 ? -1 : 1);
   if (kind === 'conversion' || kind === 'penalty') { m.stats[team].goalAttempts++; pst(m, t, 'goalAttempts'); }
@@ -67,15 +70,15 @@ export function runGoalKick(m, input) {
   g.t += DT;
   if (g.stage === 'aim') {
     if (g.human) {
+      // Two steps. Aim for as long as you like; press Kick, and the power runs up and down until it is pressed again.
+      // Holding the button and letting go works too. charge: seconds of power so far, in sweeps (-1 while aiming).
       if (input) {
         if (Math.abs(input.x) > 0.15 && g.charge < 0) g.aim = clamp(g.aim + input.x * DT * 0.75, -1, 1);
-        if (!input.kick) { if (g.charge >= 0) return strike(m, g); g.armed = true; }
-        else if (g.armed) {
-          g.charge = Math.max(0, g.charge) + DT / GOAL.charge;
-          g.power = Math.min(1, g.charge);
-          if (g.charge > 1.2) return strike(m, g);
-        }
+        if (!input.kick) { if (g.down && g.charge >= 0 && g.held > 0.3) return strike(m, g); g.down = false; g.armed = true; }
+        else if (g.armed && !g.down) { g.down = true; g.held = 0; if (g.charge >= 0) return strike(m, g); g.charge = 0; }
+        else if (g.down) g.held += DT;
       }
+      if (g.charge >= 0) { g.charge += DT / GOAL.charge; const q = g.charge % 2; g.power = q < 1 ? q : 2 - q; }
       if (g.t > (m.drill ? DRILL.kickAuto : TIMES.goalHuman) && g.charge < 0) { g.power = (g.need + g.sweet) / 2; return strike(m, g, true); }
     } else if (g.t > TIMES.goalCpu) {
       g.aim = aimFor(m, g) * 0.85 + rndN(m) * 0.04 * levelOf(m, g.team).err;
@@ -108,7 +111,7 @@ function strike(m, g, auto = false) {
   const p = m.players[g.taker];
   g.auto = auto;
   if (!g.human) { g.dir = Math.atan2(g.fx, g.fz) - g.aim * GOAL.spread; }
-  g.stage = 'run'; g.t = 0; g.charge = -1;
+  g.stage = 'run'; g.t = 0; g.charge = -1; g.why = auto ? '' : g.power < g.need ? 'Not enough power' : g.power > g.sweet + 0.02 ? 'Too much power' : '';
   p.act = { type: 'place', t: 0, dur: GOAL.hit + 0.6, hit: GOAL.hit, power: g.power };
 }
 function launch(m, g, p) {
@@ -116,7 +119,9 @@ function launch(m, g, p) {
   const b = m.ball, lv = levelOf(m, g.team), help = HELP[m.difficulty];
   const skill = clamp((112 - p.r.kic) / 40, 0.3, 1.7), over = Math.max(0, g.power - g.sweet) * 4;
   const err = GOAL.miss * skill * (0.55 + g.dist / 70) * (g.human && !g.auto ? help.err * 0.7 : lv.err) * (1 + over) * (m.weather === 'rain' ? 1.15 : 1);
-  const a = g.dir + rndN(m) * err, v = speedOf(g, g.power) * (1 + rndN(m) * 0.012 * skill), h = Math.cos(GOAL.elev) * v;
+  // Power in the green goes where it was aimed: always on easy, very nearly on medium.
+  const sure = g.human && !g.auto && g.power >= g.need && g.power <= g.sweet ? { easy: 0, medium: 0.12, hard: 0.5 }[m.difficulty] : 1;
+  const a = g.dir + rndN(m) * err * sure, v = speedOf(g, g.power) * (1 + rndN(m) * 0.012 * skill * sure), h = Math.cos(GOAL.elev) * v;
   Object.assign(b, { vx: Math.sin(a) * h, vy: Math.sin(GOAL.elev) * v, vz: Math.cos(a) * h, sx: Math.cos(a) * 20, sz: -Math.sin(a) * 20, sy: 0 });
   b.kick = { by: p.i, team: g.team, kind: 'place', t: 0, x: g.x, z: g.z, bounced: 0, restart: 'goal', opp: false };
   b.last = p.i; b.lastTeam = g.team; b.freeT = 0; m.predT = 0;
@@ -132,7 +137,7 @@ export function finish(m, g, good) {
   const pts = POINTS[g.kind];
   g.good = good; g.stage = 'done'; g.t = 0;
   if (good) { m.stats[g.team].goals++; pst(m, m.players[g.taker], 'goals'); addScore(m, g.team, g.kind, pts, g.taker); if (g.kind === 'penalty') brokenStreak(m, g.team); }
-  m.events.push({ type: 'goal', team: g.team, p: g.taker, kind: g.kind, pts: good ? pts : 0, good, score: [...m.score] });
+  m.events.push({ type: 'goal', team: g.team, p: g.taker, kind: g.kind, pts: good ? pts : 0, good, why: good || !g.human ? '' : g.why || (Math.abs(g.aim + g.drift) > 0.02 ? 'Off target' : ''), score: [...m.score] });
   call(m, good ? 'goal' : 'nogoal', g.team, good ? (g.kind === 'conversion' ? 'CONVERTED' : 'PENALTY GOAL') : 'NO GOAL');
 }
 function afterGoalKick(m, g) {

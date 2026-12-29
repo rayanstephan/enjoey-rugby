@@ -327,7 +327,7 @@ export class Animator {
         return 14;
       }
       case 'celebrate': {
-        if (a.style && a.style !== 'plane') return this.cheer(a.style, s, t);
+        if (a.style && a.style !== 'plane' && a.style !== 'leap') return this.cheer(a.style, s, t);
         const k = ss(0, 0.35, t), jump = t > 2 ? max(0, sin((t - 2) * 6.5)) : 0, spread = t < 2;
         // Arms out like a plane on the run, then leaping with fists up. The ball, if he has it, stays under one arm.
         for (const [Q, , zz] of LEGS) { this.set('arm' + Q, spread ? -0.1 : -2.5, 0, zz * (spread ? 1.45 : 0.35) * k); W['fore' + Q][0] = spread ? -0.12 : -0.5 - jump * 0.3; }
@@ -352,8 +352,8 @@ export class Animator {
       this.mix('hips', 0.02, 0, w * 0.22, k); this.mix('spine', 0.04, -w * 0.12, -w * 0.1, k); this.mix('chest', 0.03, w * 0.22, 0, k); this.mix('head', -0.15, -w * 0.2, 0, k);
       for (const [Q, , z] of LEGS) {
         const bob = max(0, sin(t * 5.2 + (Q === 'L' ? 0 : PI))), pump = sin(t * 5.2 + (Q === 'L' ? PI : 0));
-        this.mix('leg' + Q, -0.12 - 0.15 * bob, 0, z * 0.14, k); this.mix('shin' + Q, 0.3 + 0.35 * bob, 0, 0, k);
-        this.mix('arm' + Q, -0.75 - 0.6 * pump, 0, z * 0.3, k); this.mix('fore' + Q, -1.2, 0, 0, k);
+        this.mix('leg' + Q, -0.22 - 0.75 * bob, 0, z * (0.1 + 0.12 * bob), k); this.mix('shin' + Q, 0.42 + 1.15 * bob, 0, 0, k); this.mix('foot' + Q, -0.18 + 0.3 * bob, 0, 0, k); // knees up, one after the other
+        this.mix('arm' + Q, -1.5 - 0.75 * pump, 0, z * 0.45, k); this.mix('fore' + Q, -1.35 + 0.35 * pump, 0, 0, k);
       }
       this.wantOff[1] = 0.05 * k * abs(w);
     } else if (style === 'flex') { // stops square, feet apart, arms bent up and out, chest out

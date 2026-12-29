@@ -299,7 +299,7 @@ test('bunker try: the points wait for the verdict, then the try and its conversi
   const { m } = open({ x: 48, z: 15, debug: { bunker: 'try' } });
   through(m, 8, (q) => q.phase === 'bunker');
   assert.deepEqual([m.score[0], m.stats[0].tries, m.scorers.length], [0, 0, 0]);
-  const ev = through(m, 8, (q) => q.phase === 'goalkick');
+  const ev = through(m, 11, (q) => q.phase === 'goalkick');
   const b = ev.findIndex((e) => e.type === 'bunker'), t = ev.findIndex((e) => e.type === 'try');
   assert.deepEqual([ev[b].verdict, ev[b].check], ['try', 'grounding']);
   assert(b >= 0 && t > b, 'the try came before the verdict');

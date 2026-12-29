@@ -119,7 +119,7 @@ export function star(app, el) {
     drawn && swatch('Eyes', [['#3a2318', 'Dark brown'], ['#7a4d25', 'Brown'], ['#5f7d4a', 'Green'], ['#5b86a5', 'Blue'], ['#6d7780', 'Grey']], s.look.eyes, (v) => upd({}, { eyes: v })),
     swatch('Boots', [['#f2c230', 'Gold'], ['#f4f4f4', 'White'], ['#1b1b1e', 'Black'], ['#e0402f', 'Red'], ['#27b1e6', 'Blue'], ['#d6f03c', 'Lime'], ['#f07ab0', 'Pink']], s.boots, (v) => upd({ boots: v })),
     seg('Kicks with', [['R', 'Right foot'], ['L', 'Left foot']], s.foot, (v) => upd({ foot: v })),
-    seg('Try celebration', [['plane', 'Aeroplane'], ['slide', 'Knee slide'], ['dance', 'Dance'], ['flex', 'Flex'], ['spin', 'Spin']], s.cele ?? 'plane', (v) => upd({ cele: v })), progressBlock()); };
+    seg('Try celebration', [['plane', 'Aeroplane'], ['slide', 'Knee slide'], ['dance', 'Dance'], ['flex', 'Roar'], ['leap', 'Leap'], ['spin', 'Spin']], s.cele ?? 'plane', (v) => upd({ cele: v })), progressBlock()); };
   fill();
   wipe(el, h('div.panel.side', h('header', back(app, 'home'), h('h2', s.name), h('button.small', { onclick: (e) => { app.room.close = app.room.close ? 0 : 1; e.target.textContent = app.room.close ? 'Whole body' : 'Face'; } }, 'Face')), body,
     h('div.row.end', h('button.mid', { onclick: () => { app.room.spin += Math.PI / 2; } }, 'Turn'), h('button.big', { onclick: () => app.go('home') }, 'Done'))));
@@ -131,7 +131,7 @@ export function help(app, el, to = 'home') {
   wipe(el, h('div.panel.wide', h('header', back(app, to), h('h2', 'Controls')), h('div.scroll',
     table('With the ball',
       row('Run', 'Arrows or WASD', 'Left thumb', 'Drag anywhere on the left'), row('Sprint', 'Shift', 'Push the thumb further', 'Tired legs slow down. In Arcade it burns turbo'),
-      row('Pass', 'J or Z', 'Pass', 'Point left or right of you. Press it while being tackled to offload'), row('Kick', 'K, X or Space', 'Kick', 'A tap rolls it along the ground. Hold to kick long'),
+      row('Pass', 'J or Z', 'Pass', 'Point left or right of you. Press it while being tackled to offload'), row('Sprint', 'Shift', 'Sprint', 'Tap to run flat out, tap again to stop, or hold it. The ring round the button is your energy'), row('Kick', 'K, X or Space', 'Kick', 'A tap rolls it along the ground. Hold to kick long'),
       row('Bomb', 'L or C', 'Bomb', 'A high kick. Hold it to go further'), row('Step', 'I or V', 'Step', 'Forward: fend. Sideways: sidestep. Back: spin'),
       row('Field goal', 'F or G', '1 pt', 'Only near the posts, for one point'),
       row('Cut-out pass', 'Hold J or Z', 'Hold Pass', 'Hold a moment to skip the first runner'), row('Dummy', 'Pass + Step together', 'Pass and Step together', 'Nearby defenders may bite'),
@@ -143,7 +143,7 @@ export function help(app, el, to = 'home') {
       row('Aim', 'Left and right', 'Left thumb', 'Aim a little into the wind'), row('Kick', 'Hold K, X or Space', 'Hold Kick', 'Let go in the green')),
     table('Two players', row('Player 1', 'W A S D, Shift, F pass, G kick, H bomb, T step, R drop, 1 to 5 plays', 'Touch or controller 1', 'Or the first controller'),
       row('Player 2', 'Arrows, Right Shift, J pass, K kick, L bomb, I step, O drop, 6 to 0 plays', 'Controller 2', 'Or the only controller')),
-    h('p.note', 'At a kick-off or drop-out, aim, hold Kick and let go. Escape pauses. A game controller works too: A pass, B or X kick, Y bomb, LB step, RB sprint, LT field goal.'),
+    h('p.note', 'Kick at goal: aim until the arrow turns green, press Kick, then press it again when the bar is in the green. At a kick-off or drop-out, aim, hold Kick and let go. Escape pauses. A game controller works too: A pass, B or X kick, Y bomb, LB step, RB sprint, LT field goal.'),
     h('h3', 'How rugby league works'),
     h('ul.rules', ['Your side gets six tackles to score. After the last one, the other side gets the ball.', 'You can only pass sideways or backwards. To go forward, run or kick.', 'Put the ball down over the other side’s line for a try: 4 points.',
       'After a try, kick it between the posts for 2 more. That is the conversion.', 'A penalty near the posts is a kick at goal: 2 points.', 'A field goal is a drop kick through the posts in the middle of play: 1 point.', 'On the fifth tackle, most sides kick the ball away.'].map((t) => h('li', t))),
@@ -156,9 +156,11 @@ export function help(app, el, to = 'home') {
 export function credits(app, el) {
   const a = (href, t) => h('a', { href, target: '_blank', rel: 'noopener' }, t);
   wipe(el, h('div.panel.wide', h('header', back(app, 'home'), h('h2', 'Credits')), h('div.scroll.prose',
-    h('p', 'EnJoey Rugby is a free family game. It is not connected to the NRL or to any club, league, nation or player. Faces and badges are made up, and player ratings are our own.'),
+    h('p', 'EnJoey Rugby is a free family game. It is not connected to the NRL or to any club, league, nation or player. Player ratings are our own. Badges belong to their clubs and nations; some are original drawings.'),
     h('p', 'Squads are the 2026 line-ups as published in public team lists (Rugby League Project, Zero Tackle, nrl.com and International Rugby League match pages). Kit colours are our own approximations.'),
     h('p', '3D drawing uses ', a('https://threejs.org', 'three.js'), ' (MIT licence).'),
+    (() => { const box = h('details', h('summary', 'Player photos: who took them')), list = h('ul.credits'); box.append(h('p', 'From Wikimedia Commons, cropped to the player. Each is used under the licence shown, and the cropped picture may be shared under the same licence.'), list);
+      box.addEventListener('toggle', async () => { if (list.childElementCount) return; try { for (const [who, file, url, by, lic, licUrl] of await (await fetch(new URL('../../data/image-credits.json', import.meta.url))).json()) list.append(h('li', h('b', who), ': ', url ? a(url, file) : file, ', by ', /^https?:/.test(by) ? a(by, by.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')) : by, ', ', licUrl ? a(licUrl, lic) : lic)); } catch { list.append(h('li', 'The list did not load. Please try again.')); } }); return box; })(),
     h('p', 'Joey’s photo and your settings stay on this device and in this page only. The game collects nothing.'))));
 }
 
