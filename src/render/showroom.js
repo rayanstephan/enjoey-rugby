@@ -1,50 +1,72 @@
-// The player on the menu screens, under a spotlight, with a ball under his arm.
+// Joey on the menu screens. On the title page he shows his skills with the ball under the stadium lights (src/star/skills.js),
+// with the camera moving around him; on My player he stands still. His close-up body is large, so it loads on its own: the
+// menu is there at once and he walks in when he is ready. If it cannot load, the match body stands in for him.
 import * as T from '../../vendor/three.js';
-import { makePlayerMesh } from './body.js';
-import { Animator } from './anim.js';
-import { makeSky } from './stadium.js';
+import { makePlayerMesh as makeSimple } from './body.js';
+import { Animator as SimpleAnimator } from './anim.js';
+import { makeSky, picture } from './stadium.js';
 import { makeBall } from './ball.js';
-import { Tricks } from './tricks.js';
+
+const { sin, cos, max, min, exp, tan, PI } = Math, CALM = matchMedia('(prefers-reduced-motion: reduce)');
+const STYLE = { fringe: 'joey', curlytop: 'curls', curly: 'curls', long: 'flow', bun: 'tied' }; // hair on My player -> hair on the close-up body
+const loadStar = () => Promise.all([import('../star/body.js'), import('../star/anim.js'), import('../star/skills.js'), import('../star/look.js'), import('../star/looks.js')]).then(async ([body, anim, skills, look, looks]) => { await look.faceReady; return { make: body.makePlayerMesh, Animator: anim.Animator, Skills: skills.Skills, LOOK: look.LOOK, looks }; });
 
 export class Showroom {
   constructor(renderer) {
-    this.r = renderer; this.scene = new T.Scene(); this.cam = new T.PerspectiveCamera(26, 1, 0.1, 400);
-    const { sky, map } = makeSky(renderer); this.scene.add(sky); this.scene.environment = map; this.scene.environmentIntensity = 0.7; this.env = map;
-    const key = new T.DirectionalLight('#fff1dd', 3); key.position.set(2.2, 4, 3.6); key.castShadow = true; key.shadow.mapSize.setScalar(1024); Object.assign(key.shadow.camera, { left: -2, right: 2, top: 2.6, bottom: -1 }); key.shadow.bias = -0.0008; key.shadow.normalBias = 0.02;
-    const rim = new T.DirectionalLight('#8fb8ff', 2.6); rim.position.set(-3, 3, -3); this.scene.add(key, rim, new T.HemisphereLight('#c8dcff', '#33502a', 0.9));
-    const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d'), q = g.createRadialGradient(256, 256, 20, 256, 256, 256); q.addColorStop(0, '#5d9a45'); q.addColorStop(0.5, '#35692a'); q.addColorStop(1, 'rgba(18,34,40,0)'); g.fillStyle = q; g.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 6000; i++) { g.strokeStyle = `rgba(${Math.random() < 0.5 ? '10,30,5' : '170,210,110'},.10)`; const x = Math.random() * 512, y = Math.random() * 512; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 1, y - 5); g.stroke(); }
-    const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace;
-    const floor = new T.Mesh(new T.CircleGeometry(3.4, 48).rotateX(-Math.PI / 2), new T.MeshStandardMaterial({ map: t, transparent: true, roughness: 1 })); floor.receiveShadow = true; this.scene.add(floor);
-    this.ball = makeBall(); this.ball.visible = false; this.scene.add(this.ball); this.at = new T.Vector3(); this.dir = new T.Vector3();
-    this.turn = 0; this.spin = 0; this.close = 0; this.closeNow = 0; this.shift = 0.22;
-    this.tr = null; this.tw = 0; // tr: Joey's ball tricks; tw: how much of the trick pose is showing (0 to 1)
+    this.r = renderer; this.scene = new T.Scene(); this.cam = new T.PerspectiveCamera(26, 1, 0.1, 400); this.scene.background = new T.Color('#0a1122');
+    const { map } = makeSky(renderer); this.scene.environment = map; this.scene.environmentIntensity = 0.55; this.env = map;
+    const key = (this.key = new T.DirectionalLight('#fff1dd', 3.1)); key.castShadow = true; key.shadow.mapSize.setScalar(1024); Object.assign(key.shadow.camera, { left: -2, right: 2, top: 2.6, bottom: -1.4 }); key.shadow.bias = -0.0008; key.shadow.normalBias = 0.02; key.position.set(3.4, 3.6, 3.2);
+    const rim = new T.DirectionalLight('#e6eeff', 1.9), rim2 = new T.DirectionalLight('#bcd2ff', 1.1); rim.position.set(-4, 1.9, -1.2); rim2.position.set(-0.3, 1.8, -4); this.scene.add(key, rim, rim2, new T.HemisphereLight('#c8dcff', '#33502a', 0.95));
+    this.path = { value: new T.Vector2() }; this.far = { value: 5 }; this.backdrop = null; this.ground();
+    this.ball = makeBall(); this.ball.visible = false; this.scene.add(this.ball);
+    this.turn = 0; this.spin = 0; this.close = 0; this.closeNow = 0; this.shift = 0.22; this.play = true; this.slide = 0;
+    this.star = null; loadStar().then((s) => { this.star = s; if (this.want) this.show(...this.want); }).catch((e) => { console.warn('The close-up body did not load', e); this.star = false; if (this.want) this.show(...this.want); });
+  }
+  // The stadium out of focus behind him, and real grass that runs under his boots.
+  async ground() {
+    const [back, grass] = await Promise.all([picture('backdrop.jpg'), picture('grass.jpg', true, true)]); back.wrapS = T.MirroredRepeatWrapping; this.backdrop = back;
+    const wall = new T.MeshBasicMaterial({ map: back, toneMapped: false, depthWrite: false });
+    wall.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+        float lamp = smoothstep(0.62, 0.95, min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b))); diffuseColor.rgb *= mix(vec3(0.34, 0.39, 0.52), vec3(1.25), lamp);`); };
+    this.back = new T.Mesh(new T.PlaneGeometry(1, 1), wall); this.back.renderOrder = -1; this.scene.add(this.back);
+    const turf = new T.MeshStandardMaterial({ roughness: 1, transparent: true, envMapIntensity: 0.15 }), { path, far } = this;
+    turf.onBeforeCompile = (s) => {
+      Object.assign(s.uniforms, { blades: { value: grass }, path, far });
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vG, vP; varying float vFar; uniform vec2 path;').replace('#include <project_vertex>', '#include <project_vertex>\nvP = position.xz; vG = position.xz + path; vFar = -mvPosition.z;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vG, vP; varying float vFar; uniform sampler2D blades; uniform float far;').replace('#include <map_fragment>', `
+        vec3 g = texture2D(blades, vG / 0.8).rgb; float m = dot(texture2D(blades, mat2(0.8, 0.6, -0.6, 0.8) * vG / 5.3, 3.2).rgb, vec3(2.5, 5.0, 0.83));
+        float mow = 0.9 + 0.2 * smoothstep(0.47, 0.53, abs(fract(vG.y / 10.0) - 0.5) * 2.0); // the mower's stripes, five metres each
+        float chalk = smoothstep(0.05 + fwidth(vG.y), 0.05 - 0.3 * fwidth(vG.y), abs(mod(vG.y + 5.0, 10.0) - 5.0 + 1.6)) * 0.85 * min(1.0, 0.1 / (fwidth(vG.y) + 0.03)); // a line every ten metres
+        g = mix(g * mix(1.0, m, 0.35) * vec3(0.44, 0.68, 0.30) * mow, vec3(0.78, 0.80, 0.76) * (0.55 + 0.6 * m), chalk);
+        diffuseColor = vec4(g, smoothstep(far + 6.5, far + 1.0, vFar));`).replace('#include <opaque_fragment>', `outgoingLight *= 0.62 * smoothstep(6.0, 0.4, length(vP)) + 0.15; // a pool of light around him
+        #include <opaque_fragment>`);
+    };
+    const floor = new T.Mesh(new T.PlaneGeometry(46, 46).rotateX(-PI / 2), turf); floor.receiveShadow = true; this.scene.add(floor);
   }
   show(info, kit) {
-    this.mesh?.dispose(); this.mesh = makePlayerMesh(info, kit, { detail: 1024 }); this.h = info.height / 180;
-    this.scene.add(this.mesh.group); this.anim = new Animator(this.mesh, 0.2); this.anim.arm = 1; this.anim.tuck = 1; this.ball.visible = true;
-    this.tr = new Tricks(this.mesh); this.tw = 0;
+    this.want = [info, kit]; if (this.star === null) return; // still on its way
+    const S = this.star, t = this.skills?.t ?? 4.3; this.mesh?.dispose(); this.mesh = null; this.skills = null; this.h = info.height / 180;
+    if (S) {
+      const own = info.look, look = { ...S.LOOK, hair: own.style === 'fringe' && own.hair === '#241812' ? S.LOOK.hair : own.hair, style: STYLE[own.style] ?? own.style, photo: own.photo !== false ? S.LOOK.photo : null, skin: own.photo !== false ? S.LOOK.skin : own.skin, eyes: own.eyes };
+      const id = (this.job = {}); S.looks.hairReady(look).then(() => { if (this.job !== id) return; this.mesh = S.make({ ...info, look }, kit, { detail: 1024 }); this.scene.add(this.mesh.group); this.anim = new S.Animator(this.mesh, 0.2); this.skills = new S.Skills(this.mesh, this.anim); this.skills.t = t; }).catch((e) => { console.warn(e); this.star = false; this.show(info, kit); });
+    } else { this.mesh = makeSimple(info, kit, { detail: 1024 }); this.scene.add(this.mesh.group); this.anim = new SimpleAnimator(this.mesh, 0.2); this.anim.arm = this.anim.tuck = 1; }
   }
   resize(w, h) { this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.w = w; this.h2 = h; }
   draw(dt) {
-    if (!this.mesh) return;
-    this.anim.update(dt, { speed: 0, forward: 0, side: 0, lean: 0, idle: true, carrying: true, tuck: 1 });
-    this.turn += (this.spin - this.turn) * Math.min(1, dt * 7); this.mesh.group.rotation.y = this.turn + 0.25; this.mesh.group.updateMatrixWorld(true);
-    this.anim.socket(this.at, this.dir); this.dir.multiplyScalar(0.35); this.dir.y += 0.8; this.dir.x += 0.45 * Math.cos(this.mesh.group.rotation.y); this.dir.z -= 0.45 * Math.sin(this.mesh.group.rotation.y); this.dir.normalize(); this.ball.position.copy(this.at); this.ball.aim(this.dir, 0.6); // show the side of the ball, not its tip
-    // Ball tricks: they stop while he is close up or being turned, and he stands still holding the ball instead.
-    const still = this.close > 0.5 || Math.abs(this.spin - this.turn) > 0.05;
-    this.tw += ((still ? 0 : 1) - this.tw) * Math.min(1, dt * 3);
-    if (!still) this.tr.step(dt);
-    if (this.tw > 0.002) {
-      this.tr.apply(this.tw);
-      const wp = this.mesh.root.localToWorld(this.tr.ballPos.clone()), wq = this.mesh.group.quaternion.clone().multiply(this.tr.ballQuat);
-      this.ball.position.lerp(wp, this.tw); this.ball.quaternion.slerp(wq, this.tw);
-    }
-    this.closeNow += (this.close - this.closeNow) * Math.min(1, dt * 4);
-    const k = this.closeNow, wide = this.cam.aspect > 1, y = this.h * (0.95 + k * 0.71), d = (wide ? 4.9 : 7.6) * (1 - k * 0.7);
-    this.cam.position.set(0, y + 0.18, d); this.cam.lookAt(0, y - (wide ? 0 : (1 - k * 0.76) * 0.8), 0);
-    // Slide the picture sideways so the player stands beside the menu.
-    if (wide) this.cam.setViewOffset(this.w, this.h2, -this.w * this.shift, 0, this.w, this.h2); else this.cam.clearViewOffset();
+    const wide = this.cam.aspect > 1, still = !this.play || CALM.matches, k = this.skills; dt = min(dt, 0.05);
+    this.turn += (this.spin - this.turn) * min(1, dt * 7); this.closeNow += ((this.play ? 0 : this.close) - this.closeNow) * min(1, dt * 4);
+    if (k) {
+      k.face = this.play ? 0 : this.turn + 0.25; k.update(dt, still); this.ball.visible = k.seen; this.ball.position.copy(k.ball); this.ball.quaternion.copy(k.turn);
+      this.path.value.x += k.go.x; this.path.value.y += k.go.z; this.slide += k.go.x;
+    } else if (this.mesh) { this.anim.update(dt, { speed: 0, forward: 0, side: 0, lean: 0, idle: true, carrying: true, tuck: 1 }); this.mesh.group.rotation.y = this.turn + 0.25; }
+    const h = this.h ?? 1; let a = 0, d, y, rise;
+    if (this.play) { const v = still || !k ? { around: 0.3, far: 5, look: 0.95 } : k.view; a = v.around; d = wide ? v.far * max(0.94, h) : max(3.1 * h / 0.5, 5.6) * (v.far / 5); y = wide ? v.look * h : v.look * h; rise = 0.75; }
+    else { const c = this.closeNow; y = h * (0.95 + c * 0.7); d = (wide ? 4.9 : 8.8) * (1 - c * 0.72); rise = y + 0.18 * (1 - c); if (!wide) y -= (1 - c * 0.76) * 0.98; }
+    if (this.play && !wide) d = max(d, (2.35 * h) / 0.52 / 2 / tan((this.cam.fov * PI) / 360));
+    this.cam.position.set(sin(a) * d, rise, cos(a) * d); this.cam.lookAt(0, y, 0); this.far.value = d;
+    if (this.back) { const s = sin(a), c = cos(a), W = 170, size = 46; this.back.position.set(-40 * s, 4.4, -40 * c); this.back.rotation.y = a; this.back.scale.set(W, size * 0.5625, 1); this.backdrop.repeat.x = W / size; this.backdrop.offset.x = 0.5 - W / size / 2 - (a * 45) / size + 0.35 + this.slide / size; }
+    // He stands beside the menu on a wide screen, above it on an upright one.
+    if (wide) this.cam.setViewOffset(this.w, this.h2, -this.w * this.shift, 0, this.w, this.h2); else if (this.play) this.cam.setViewOffset(this.w, this.h2, 0, 0.215 * this.h2, this.w, this.h2); else this.cam.clearViewOffset();
     this.r.render(this.scene, this.cam);
   }
   dispose() { this.mesh?.dispose(); this.ball.dispose(); this.env.dispose(); }

@@ -63,7 +63,7 @@ class App {
   skipReplay() { if (this.mode === 'match' && this.view?.replaying) { this.view.stopReplay?.(); this.input.readAll(this.nHumans); } } // the press that skips it is not a play
 
   // --- moving between screens
-  async go(name, arg) { this.screen = name; if (name !== 'star') this.room.close = 0; $('menu').className = 'show ' + name; await SCREENS[name](this, $('menu'), arg); if (this.keys) $('menu').querySelector('button.big')?.focus({ preventScroll: true }); }
+  async go(name, arg) { this.screen = name; if (name !== 'star') this.room.close = 0; this.room.play = name !== 'star'; $('menu').className = 'show ' + name; await SCREENS[name](this, $('menu'), arg); if (this.keys) $('menu').querySelector('button.big')?.focus({ preventScroll: true }); }
   // A match with its own teams and settings. `opts` overrides the saved quick-match choices for this match only; `ctx` (kind, title,
   // onResult(m), next(), back) is kept until the next match. Quick matches (play) use the saved choices and line-up.
   playWith({ teams = this.teams, opts = {}, ctx = null, quick = false } = {}) {
