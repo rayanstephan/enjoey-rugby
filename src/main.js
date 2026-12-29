@@ -130,7 +130,7 @@ class App {
     const me = this.mySide ?? 0, b = m.ball, p = m.players[b.owner]; let own = m.set.team; // the same reading as the match: whoever has it, is about to catch it, or can chase the other side's kick
     if (m.phase === 'ruck' || m.phase === 'scrum') own = m.ruck?.team ?? own; else if (m.phase === 'set' && m.restart) own = m.restart.team; else if (p) own = p.team; else if (b.target >= 0) own = b.lastTeam; else if (b.kick) own = 1 - b.kick.team;
     { const p = m.players[m.controllers[0]?.player]; if (p) this.input.setEnergy(m.rules === 'arcade' ? (p.spent ? Math.min(0.2, p.turbo) : p.turbo) : p.stamina); }
-    if (m.phase === 'goalkick') this.input.mode(m.goalKick?.human && (m.goalKick.ctrl ?? 0) === 0 && m.goalKick.stage === 'aim' ? (m.goalKick.charge >= 0 ? 'goalpower' : 'goalkick') : 'watch'); else this.input.mode(own === me ? 'play' : 'defend');
+    if (m.phase === 'goalkick') this.input.mode(m.goalKick?.human && (m.goalKick.ctrl ?? 0) === 0 && m.goalKick.stage === 'aim' ? (m.goalKick.charge >= 0 ? 'goalpower' : 'goalkick') : 'watch'); else { const c = m.players[m.ball.owner], line = c && m.phase === 'play' && own === me && m.steered?.[c.i] === 1 && c.x * (c.team === 0 ? 1 : -1) * m.ends > m.pitch.length / 2; this.input.mode(line ? 'ingoal' : own === me ? 'play' : 'defend'); }
     this.input.setPlays(own === me && (m.phase === 'ruck' || (m.phase === 'set' && m.restart?.type === 'tap'))); // set plays: the touch side with the ball
     this.input.setDrop(!!p && p.i === m.controllers[0]?.player && m.phase === 'play' && Math.hypot((dirOf(m, me) * m.pitch.length) / 2 - p.x, p.z) < 4 * m.pitch.ten);
   }

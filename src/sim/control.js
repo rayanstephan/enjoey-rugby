@@ -162,7 +162,7 @@ export function readController(m, c, inp) {
     }
     if (m.tk?.on === p.i) { c.charge = -1; c.passHold = -1; if (down('pass')) offload(m, p, aim); return; }
     const X = m.pitch.length / 2;
-    if (has && Math.abs(p.x) > X + 0.2 && ['pass', 'kick', 'bomb', 'step', 'drop'].some(down)) { c.charge = -1; c.passHold = -1; return orderBall(m, p, { type: 'ground' }); }
+    if (has && Math.abs(p.x) > X + 0.02 && ['pass', 'kick', 'bomb', 'step', 'drop'].some(down)) { c.charge = -1; c.passHold = -1; return orderBall(m, p, { type: 'ground' }); } // over the line every button is Touch down
     if (has && c.buffer?.aim !== undefined && c.buffer.type === 'pass') { const o = c.buffer; c.buffer = null; return throwTo(m, c, p, o.aim, true); }
     const send = (o) => { if (has) orderBall(m, p, o); else c.buffer = { ...o, life: 0.9 }; };
     if (inp.step && inp.pass && (down('step') || down('pass')) && has) { c.passHold = -1; return orderBall(m, p, { type: 'step', x: inp.x, z: inp.z, dummy: true }); }

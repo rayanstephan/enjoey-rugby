@@ -147,7 +147,7 @@ function watchCarrier(m, p) {
   if (p.fromKick && up > -X + 0.5) p.fromKick = false;
   carriedOut(m, p);
   if (m.phase !== 'play' || m.ball.owner !== p.i) return;
-  if (up > X + 0.15) { m.inGoalT = (m.inGoalT ?? 0) + DT; if (m.inGoalT > TIMES.autoGround || up > X + P.inGoal - 1.2) startGround(m, p); } else m.inGoalT = 0;
+  if (up > X + 0.15) { m.inGoalT = (m.inGoalT ?? 0) + DT; const me = !!m.steered[p.i], near = m.players.some((o) => o.team !== p.team && fit(o) && dist(o, p) < 3.2); if (m.inGoalT > (me && !near ? TIMES.autoGroundHuman : me ? 0.03 : TIMES.autoGround) || up > X + P.inGoal - 1.2) startGround(m, p, true); } else m.inGoalT = 0;
   // Through the line with (almost) nobody left in front.
   if (!m.broke && p.gotT > 0.1 && X - up > 3 && m.set.team === p.team && !m.tk) {
     let ahead = 0;

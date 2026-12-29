@@ -20,6 +20,8 @@ const TUCKS = { R: { S: 'R', c: TUCK.c, a: TUCK.a, h: TUCK.R }, L: { S: 'L', c: 
 const SHARE = { pass: [0, 1], tackle: [1, 1], hit: [1, 1], dive: [1, 1], tackled: [1, 1], getup: [1, 1], ptb: [1, 1], pickup: [1, 1], down: [1, 1], ground: [1, 1], scrum: [1, 1], celebrate: [1, 1] };
 // Celebrations that are recordings of real people: which one, from what second of it, where he is then, and how much of the ground it covers is shown.
 const CLIPS = { flex: { clip: 'roar' }, slide: { clip: 'knees', from: 1.05, origin: [1.72, 4.95], travel: 0.5 }, leap: { clip: 'fly', travel: 0.5 } };
+// Going to ground and getting up are recordings too. slow: seconds he fights to stay up first; rate: how much faster than recorded.
+const FALLS = { slip: { rate: 1.55, down: 'back' }, sitback: { rate: 1.5, down: 'back' }, flat: { rate: 1.35, down: 'face' } };
 const share = (a) => !a || (a.type === 'celebrate' && CLIPS[a.style]) ? [0, 0] : a.clip ? [0, 0] : a.type === 'celebrate' && (a.style ?? 'plane') === 'plane' ? [0, a.t < 2.2 ? 0.85 : 1] : a.type === 'catch' ? (a.high ? [1, 1] : [0, 1]) : a.type === 'step' ? (a.kind === 'fend' || a.kind === 'dummy' ? [0, 1] : [1, 1]) : SHARE[a.type] ?? [0, 0];
 
 function skeleton(scale) { // the bones render/anim.js works on, without a body
@@ -30,21 +32,44 @@ function skeleton(scale) { // the bones render/anim.js works on, without a body
 
 export class Player extends Arms {
   constructor(mesh, seed = 0) {
-    super(mesh); this.real = new Recorded(mesh, seed); this.dummy = skeleton(mesh.scale); this.hand = new Rugby(this.dummy, seed);
+    super(mesh); this.seed = seed; this.real = new Recorded(mesh, seed); this.dummy = skeleton(mesh.scale); this.hand = new Rugby(this.dummy, seed);
     this.legs = this.top = this.grip = 0; this.pos = V(); this.dir = V(0, 0, 1); this.turn = 0; this.kick = {}; this.s2 = {};
     const B = mesh.bones, D = this.dummy.bones; // the shoulders, seen from the chest, sit differently on the two bodies
     this.shift = V(0, B.clavL.position.y + B.armL.position.y - D.armL.position.y, B.clavL.position.z + B.armL.position.z - D.armL.position.z); this.hip = mesh.dims.hips / 0.98;
     this.c = V(); this.a = V(); this.t1 = V(); this.t2 = V(); this.inv = new T.Matrix4(); this.hold = { L: hand([0, 0, 0], [0, 0, 1], [1, 0, 0]), R: hand([0, 0, 0], [0, 0, 1], [1, 0, 0]) };
   }
+  // The recording that shows this movement, if there is one: { clip, t, ... } for anim.js, or null while the other mover shows it.
+  take(a, seed) {
+    const go = (clip, t, travel = 0.35, mirror = seed > 0.5) => { const k = (this.fall ??= {}); k.type = 'take'; k.clip = clip; k.t = t; k.dur = 9; k.travel = travel; k.mirror = mirror; k.origin = undefined; return k; };
+    const drop = (clip, t) => { const f = FALLS[clip]; this.lies = f.down; return go(clip, t * f.rate); };
+    switch (a?.type) {
+      case 'tackled': { if (a.fall === false) return null; const slow = a.big ? 0.03 : 0.2; return a.t < slow ? null : drop(a.big ? 'slip' : a.back ? 'flat' : 'sitback', a.t - slow); }
+      case 'down': return a.fall === false ? null : drop(a.back ? 'flat' : 'sitback', a.t);
+      case 'tackle': case 'hit': if (!a.made || a.second) return null; this.since = this.madeAt === undefined ? ((this.madeAt = a.t), 0) : a.t - this.madeAt; return this.since < 0.24 ? null : drop('flat', this.since - 0.24);
+      case 'getup': { if (!this.lies) return null; const q = clamp(a.t / a.dur, 0, 1); return this.lies === 'back' ? go('upback', 0.1 + q * 2.6, 0.2) : go('upface', 0.05 + q * 2.35, 0.2); }
+      case 'scrum': return go(seed > 0.5 ? 'push' : 'push2', 0.2 + seed * 3 + a.t * 0.9, 0, false);
+    }
+    return null;
+  }
+
+  // After everybody has been posed: arms go round the man he has hold of, or bind on to the pack.
+  // points: { L, R } in the world, each with the way the palm faces; k: how firmly.
+  clasp(dt, L, R, on) {
+    this.bound = (this.bound ?? 0) + ((on ? 1 : 0) - (this.bound ?? 0)) * (1 - Math.exp(-dt * 13)); if (this.bound < 0.02 || !on) return; const chest = this.m.bones.chest, q = this.m.group; q.updateMatrixWorld(true); this.inv.copy(chest.matrixWorld).invert();
+    for (const [S, P] of [['L', L], ['R', R]]) { if (!P) continue; const h = this.hold[S], x = S === 'L' ? 1 : -1; h.p.copy(P.at).applyMatrix4(this.inv); h.n.copy(P.n).transformDirection(this.inv); h.f.set(-0.55 * x, 0.1, 0.8).normalize(); this.reach(S, h, h, 0, this.bound); }
+  }
+
   get tuck() { return this.hand.tuck; } get arm() { return this.hand.arm; } set arm(v) { this.hand.arm = v; }
 
   update(dt, s) {
-    const m = this.m, B = m.bones, D = this.dummy, g = m.group, H = this.hand, a = s.act, type = a?.type, [wl, wt] = share(a);
+    const m = this.m, B = m.bones, D = this.dummy, g = m.group, H = this.hand, a = s.act, type = a?.type; if (!a?.made) this.madeAt = undefined; const real = this.take(a, this.seed); if (!a || type === 'step' || type === 'pass') this.lies = null;
+    // Before the fall a tackler or a held runner is still on his own running legs, whatever his arms are doing.
+    const [wl, wt] = real ? [0, 0] : (type === 'tackle' || type === 'tackled' || type === 'hit') && !a.second ? [type === 'hit' ? 0.5 : 0.15, type === 'tackled' ? 0.6 : 1] : share(a);
     D.group.position.copy(g.position); D.group.rotation.y = g.rotation.y; H.update(dt, s);
     // The recorded half. A kick from the hand or the tee is a recorded kick that meets the ball at the moment the match says.
     const r = Object.assign(this.s2, s); r.holding = false; r.act = null; r.ready = s.guard && !s.carrying ? 2 : 0; r.lookAt = wt || s.carrying ? null : s.lookAt; r.idle = !!s.idle;
     if (type === 'kick' || type === 'place') { const hit = a.hit ?? (type === 'place' ? 0.9 : 0.3); if (a.t > hit - 0.55) { const late = Math.max(0, hit - 0.55), k = this.kick; k.type = a.kind === 'grubber' ? 'pass' : 'shot'; k.t = a.t - late; k.hit = hit - late; k.dur = Math.max((a.dur || 0.6) - late, k.hit + 0.3); k.power = a.power ?? 0.7; r.act = k; } }
-    if (type === 'celebrate' && CLIPS[a.style]) { const k = this.kick; const c = CLIPS[a.style]; r.act = Object.assign(this.party ??= {}, { type: 'celebrate', t: a.t + (c.from ?? 0), dur: a.dur, origin: undefined, travel: 1 }, c); } else if (a?.clip) r.act = a;
+    if (type === 'celebrate' && CLIPS[a.style]) { const k = this.kick; const c = CLIPS[a.style]; r.act = Object.assign(this.party ??= {}, { type: 'celebrate', t: a.t + (c.from ?? 0), dur: a.dur, origin: undefined, travel: 1 }, c); } else if (real) r.act = real; else if (a?.clip) r.act = a;
     this.real.update(dt, r);
     if (m.mood) { m.mood.x = Math.min(m.mood.x, 0.35); if (type === 'celebrate') m.mood.w = Math.min(0.55, m.mood.w + dt * 2); }
     // Mix.
@@ -55,6 +80,7 @@ export class Player extends Arms {
     g.updateMatrixWorld(true);
     if (L > 0.05) this.floor(L);
     this.ball(dt, s, U);
+    if (real && this.lies === 'face' && a.made && this.over) { B.hips.position.y += 0.13 * this.over; g.updateMatrixWorld(true); } // he lies across the man, not through him
   }
 
   // Boots stand on the grass: neither in it nor, when he should be standing, above it.

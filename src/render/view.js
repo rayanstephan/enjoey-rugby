@@ -12,9 +12,10 @@ const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.min(b, Math
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const REST = 0.13;            // height of the ball's centre in the match state when it lies on the grass (sim BALL_R)
 export const AIM_ANGLE = 0.24; // radians off the middle of the posts at goalKick.aim = 1 (sim GOAL.spread)
-const REC = 360, ACT_KEYS = ['type', 't', 'dur', 'kind', 'side', 'hit', 'power', 'fall', 'high', 'big', 'style', 'made', 'ptb', 'lock']; // replay: 6 s at 60 steps a second
+const REC = 360, ACT_KEYS = ['type', 't', 'dur', 'kind', 'side', 'hit', 'power', 'fall', 'high', 'big', 'style', 'made', 'ptb', 'lock', 'on', 'back', 'second']; // replay: 6 s at 60 steps a second
 const copyAct = (a, d) => { for (const k of ACT_KEYS) d[k] = a[k]; return d; };
 
+const _c1 = new T.Vector3(), _c2 = new T.Vector3(), _L = { at: new T.Vector3(), n: new T.Vector3() }, _R = { at: new T.Vector3(), n: new T.Vector3() };
 export class MatchView {
   constructor(renderer, { match, lineups, kits, teams, quality, real = null }) {
     this.r = renderer; this.m = match; this.quality = quality; this.kits = kits;
@@ -124,6 +125,7 @@ export class MatchView {
         if (holds && m.fire === p.team && active) { this.fx.flame(x - sn * 0.12, 0.35 + Math.random() * 1.1, z - cs * 0.12, 1, p.vx, p.vz); if (this.quality !== 'low') this.fx.flame(x - sn * 0.1, 0.2 + Math.random() * 0.5, z - cs * 0.1, 0.8, p.vx, p.vz); }
       }
     }
+    this.contact(dt, (i) => m.players[i].act);
     this.lamps?.update(this.players);
     this.placeBall(dt, bx, by, bz, jump);
     if (arcade && flash && m.fire >= 0 && active && (withBall < 0 ? b.lastTeam : withBall) === m.fire) { const q = this.ball.position; this.fx.flame(q.x, q.y, q.z, 0.75, b.owner < 0 ? b.vx : 0, b.owner < 0 ? b.vz : 0); }
@@ -189,6 +191,7 @@ export class MatchView {
       _s.stamina = va[o + 7]; _s.left = !!va[o + 10]; _s.guard = va[o + 11]; _s.lookAt = holds ? 0 : wrap(Math.atan2(bx - x, bz - z) - face); _s.idle = !active && !act && speed < 0.3;
       v.anim.update(dt * R.speed, _s); // the poses run at the replay's speed
     }
+    this.contact(dt * R.speed, (i) => A.act[i]);
     const size = this.kicking ? 1 : 1.18, B = this.ball, own = f < 0.5 ? A.own : N.own;
     B.scale.setScalar(size);
     if (own >= 0) { const turn = this.players[own].anim.socket(_p, _d, B.lift() * size); B.aim(_d, turn, 1); B.position.copy(_p); } // in the hands, as live
@@ -196,6 +199,31 @@ export class MatchView {
     for (const mk of this.marks) mk.visible = false;
     this.stadium.update(dt, this.joy, this.hit); this.fx.update(dt); this.rain?.update(dt, this.focus.x, this.focus.z + 8);
     this.show(dt, false);
+  }
+
+  // Hands on people: a tackler's arms round the runner (his legs, for a dive), and a scrum bound together.
+  contact(dt, actOf) {
+    const PL = this.players; if (!PL[0].anim.clasp) return;
+    for (let i = 0; i < PL.length; i++) {
+      const v = PL[i], a = actOf(i); if (!v.mesh.group.visible) continue;
+      if (a?.made && a.on >= 0 && PL[a.on]) {
+        const T_ = PL[a.on].mesh.bones, low = a.type === 'dive', c = (low ? T_.shinL : T_.spine).getWorldPosition(_c1); if (low) c.add(T_.shinR.getWorldPosition(_c2)).multiplyScalar(0.5);
+        const me = v.mesh.bones.chest.getWorldPosition(_c2), dx = c.x - me.x, dz = c.z - me.z, D = Math.hypot(dx, dz) || 1, ux = dx / D, uz = dz / D, r = low ? 0.13 : 0.19;
+        v.anim.over = clamp(1.25 - D, 0, 1);
+        for (const [P, s] of [[_L, 1], [_R, -1]]) { P.at.set(c.x + ux * 0.07 + uz * r * s, c.y + (low ? 0.05 : s * 0.06), c.z + uz * 0.07 - ux * r * s); P.n.set(-uz * s, 0, ux * s); }
+        v.anim.clasp(dt, _L, _R, D < 1.15 && a.t < 1.7);
+      } else if (a?.type === 'scrum') {
+        // Left and right: the nearest man of the pack on that side, else the hips of the man in front.
+        const g = v.mesh.group.position, f = v.mesh.group.rotation.y, sn = Math.sin(f), cs = Math.cos(f), team = Math.floor(i / this.m.format); let L = null, R = null, F = null, bl = 1.1, br = 1.1, bf = 1.7;
+        for (let j = 0; j < PL.length; j++) if (j !== i && Math.floor(j / this.m.format) === team && actOf(j)?.type === 'scrum') { const q = PL[j].mesh.group.position, x = (q.x - g.x) * cs - (q.z - g.z) * sn, z = (q.x - g.x) * sn + (q.z - g.z) * cs; if (Math.abs(z) < 0.4) { if (x > 0 && x < bl) { bl = x; L = PL[j]; } if (x < 0 && -x < br) { br = -x; R = PL[j]; } } else if (z > 0 && z < bf && Math.abs(x) < 0.8) { bf = z; F = PL[j]; } }
+        for (const [P, s, o] of [[_L, 1, L], [_R, -1, R]]) {
+          if (o) { o.mesh.bones.chest.getWorldPosition(P.at); P.at.x -= sn * 0.02 + cs * 0.05 * s; P.at.z -= cs * 0.02 - sn * 0.05 * s; P.at.y += 0.17; P.n.set(0, -1, 0); } // over his back
+          else if (F) { F.mesh.bones.hips.getWorldPosition(P.at); P.at.x += cs * 0.17 * s; P.at.z -= sn * 0.17 * s; P.n.set(-cs * s, 0, sn * s); }
+          else { v.mesh.bones.chest.getWorldPosition(P.at); P.at.x += sn * 0.42 + cs * 0.3 * s; P.at.z += cs * 0.42 - sn * 0.3 * s; P.at.y += 0.02; P.n.set(0, -1, 0); } // the front row's free arm: on the other prop
+        }
+        v.anim.clasp(dt, _L, _R, true);
+      } else { if (v.anim.over) v.anim.over = 0; v.anim.clasp(dt, null, null, false); }
+    }
   }
 
   // The ball: in somebody's hands, on a tee, spiralling from a pass, tumbling from a kick or rolling about.

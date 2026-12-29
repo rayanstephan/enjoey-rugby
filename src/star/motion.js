@@ -32,11 +32,12 @@ async function load(name) {
   const buf = await data(name), n = new DataView(buf).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), F = h.frames, at = 4 + n;
   return { ...h, Q: new Int16Array(buf, at, F * J * 3), R: new Int16Array(buf, at + F * J * 6, F * 6), C: new Uint8Array(buf, at + F * J * 6 + F * 12, F) };
 }
-const D = await load('motion'), MOVES = await load('moves'), FPS = D.fps, N = D.frames; // N: moments the search may use
+const D = await load('motion'), MOVES = await load('moves'), TAKES = await load('takes'), FPS = D.fps, N = D.frames; // N: moments the search may use
 // Goalkeepers' and scorers' movements, measured from real players: only ever played whole, so they go behind the others.
-const EXTRA = MOVES.clips.map((c) => ({ ...c, at: c.at + N })), join = (a, b) => { const o = new a.constructor(a.length + b.length); o.set(a); o.set(b, a.length); return o; };
+// Falls, get-ups and the scrum push (takes.json, tools/mocap/takes.py) follow them.
+const EXTRA = [...MOVES.clips.map((c) => ({ ...c, at: c.at + N })), ...TAKES.clips.map((c) => ({ ...c, at: c.at + N + MOVES.frames }))], join = (a, b) => { const o = new a.constructor(a.length + b.length); o.set(a); o.set(b, a.length); return o; };
 export const CLIPS = Object.fromEntries(EXTRA.map((c) => [c.kind, c]));
-for (const k of ['Q', 'R', 'C']) D[k] = join(D[k], MOVES[k]);
+for (const k of ['Q', 'R', 'C']) D[k] = join(join(D[k], MOVES[k]), TAKES[k]);
 
 // How high the hips are, t seconds into a whole movement.
 export const hipsAt = (kind, t) => { const c = CLIPS[kind], f = clamp(t * FPS, 0, c.n - 1), i = min(floor(f), c.n - 2), y = (k) => D.R[(c.at + k) * 6 + 1] / 2000; return y(i) + (y(i + 1) - y(i)) * (f - i); };

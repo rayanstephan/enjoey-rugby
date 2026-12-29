@@ -19,7 +19,7 @@ const BUTTONS = ['pass', 'bomb', 'kick', 'step', 'drop'], PADDLES = [...BUTTONS,
 const LABELS = { // what the pads say: with the ball, without it, kicking at goal, and when there is nothing to press
   play: { sprint: 'Sprint', pass: 'Pass', bomb: 'Bomb', kick: 'Kick', step: 'Step', drop: '1 pt' },
   defend: { sprint: 'Sprint', pass: 'Switch', bomb: 'Dive', kick: 'Tackle', step: 'Big hit' },
-  goalkick: { kick: 'Kick' }, goalpower: { kick: 'KICK!' }, watch: {},
+  ingoal: { pass: 'TOUCH DOWN', bomb: 'TOUCH DOWN', kick: 'TOUCH DOWN', step: 'TOUCH DOWN', sprint: 'TOUCH DOWN' }, goalkick: { kick: 'Kick' }, goalpower: { kick: 'KICK!' }, watch: {},
 };
 
 export class Input {
@@ -63,7 +63,7 @@ export class Input {
     this.btns = {};
     for (const k of PADDLES) {
       const b = document.createElement('div'); b.className = 'pad ' + k; b.innerHTML = '<b></b>'; pads.append(b); this.btns[k] = b;
-      b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); if (k === 'sprint') return this.run(e.timeStamp); this.touch[k] = true; this.tapped[k] = true; b.classList.add('down'); });
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); if (k === 'sprint' && this.now !== 'ingoal') return this.run(e.timeStamp); if (k === 'sprint') this.tapped.pass = true; this.touch[k] = true; this.tapped[k] = true; b.classList.add('down'); });
       const up = (e) => { e.preventDefault(); if (k === 'sprint') { if (e.timeStamp - this.runAt > 350) this.setRun(false); return; } this.touch[k] = false; b.classList.remove('down'); };
       b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
     }

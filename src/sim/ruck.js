@@ -14,12 +14,14 @@ import { pst } from './players.js';
 export function wrapUp(m, c, p, kind) {
   const sp = hyp(c.vx, c.vz), big = kind === 'hit';
   const push = clamp((c.r.str - p.r.str * 0.5 - p.r.tac * 0.5) / 45 + sp * 0.32 + 0.7, 0.2, 3.6) * (big ? 0 : kind === 'dive' ? 0.6 : 1);
-  m.tk = { on: c.i, by: [p.i], t: 0, dur: big ? 0.28 : kind === 'dive' ? 0.36 : 0.5 + Math.max(0, push - 1) * 0.1, big, push, again: false,
+  m.tk = { on: c.i, by: [p.i], t: 0, dur: big ? 0.28 : kind === 'dive' ? 0.42 : 0.6 + Math.max(0, push - 1) * 0.1, big, push, again: false,
     ox: p.x - c.x, oz: p.z - c.z, offload: levelOf(m, c.team).offload * (0.4 + c.r.han / 130) };
-  c.act = { type: 'tackled', t: 0, dur: 30, lock: true, fall: true, big, side: Math.sign((p.x - c.x) * Math.cos(c.face) - (p.z - c.z) * Math.sin(c.face)) || 1 };
+  // back: taken from behind, he goes down on his front.
+  const back = !big && Math.sin(c.face) * (p.x - c.x) + Math.cos(c.face) * (p.z - c.z) < -0.05;
+  c.act = { type: 'tackled', t: 0, dur: 30, lock: true, fall: true, big, back, side: Math.sign((p.x - c.x) * Math.cos(c.face) - (p.z - c.z) * Math.sin(c.face)) || 1 };
   c.guard = 0;
   c.vx = c.vx * 0.55 + (big ? p.vx * 0.5 : 0); c.vz = c.vz * 0.55 + (big ? p.vz * 0.5 : 0);
-  p.act = { ...p.act, dur: 30, lock: true, tried: true, made: true };
+  p.act = { ...p.act, dur: 30, lock: true, tried: true, made: true, on: c.i };
   m.stats[p.team].tackles++; pst(m, p, 'tackles'); if (big) pst(m, p, 'bigHits');
 }
 
@@ -27,7 +29,7 @@ export function wrapUp(m, c, p, kind) {
 export function joinTackle(m, p) {
   const k = m.tk;
   k.by.push(p.i); k.dur = Math.max(k.t + 0.1, k.dur - 0.12); k.push *= 0.5;
-  p.act = { ...p.act, dur: 30, lock: true, tried: true, made: true };
+  p.act = { ...p.act, dur: 30, lock: true, tried: true, made: true, on: k.on, second: true };
 }
 
 export function runTackle(m) {
@@ -93,7 +95,7 @@ function grounded(m, c, p, k) {
   m.held = k.by;
   countTackle(m, c, c.x, c.z, { by: p.i, big: k.big, again });
 }
-const release = (m, k) => { for (const i of [k.on, ...k.by]) m.players[i].act = { type: 'getup', t: 0, dur: 0.5, lock: true }; };
+const release = (m, k) => { for (const i of [k.on, ...k.by]) m.players[i].act = { type: 'getup', t: 0, dur: 0.8, lock: true }; };
 
 // ---- The play-the-ball -------------------------------------------------------------------------------------
 
@@ -121,11 +123,11 @@ export function startRuck(m, team, x, z, { pl = -1, by = -1, from = -1, off = -1
   // Who lies where. The man with the ball stays down, whoever tackled him rolls off.
   const held = m.held ?? []; m.held = null;
   for (const p of m.players) if (fit(p) && p.i !== pl && p.act && ['tackled', 'tackle', 'dive', 'hit'].includes(p.act.type)) {
-    if (p.team === team) p.act = { type: 'getup', t: 0, dur: 0.45, lock: true };
+    if (p.team === team) p.act = { type: 'getup', t: 0, dur: 0.7, lock: true };
     else if (held.includes(p.i)) p.act.dur = p.act.t + m.ruck.hold * 0.8;
-    else if (p.act.made) p.act = { type: 'getup', t: 0, dur: 0.4, lock: true };
+    else if (p.act.made) p.act = { type: 'getup', t: 0, dur: 0.7, lock: true };
   }
-  if (off >= 0) m.players[off].act = { type: 'getup', t: 0, dur: 0.6, lock: true };
+  if (off >= 0) m.players[off].act = { type: 'getup', t: 0, dur: 0.8, lock: true };
   setDefence(m, other(team), { x, z }, { markers: tap < 0, by });
   // Set play: a person's call (made in the ruck or just before the tackle), or a computer side's own pick every time.
   const human = m.human[team], play = human ? (m.set.team === team ? m.set.play : null) : pickPlay(m, team);
@@ -240,10 +242,10 @@ export function startScrum(m, { team, x, z }) {
   placeTeams(m);
   for (const t of [team, op]) {
     const s = dirOf(m, t), pack = m.players.filter((p) => p.team === t && fit(p) && p.pos === 'FW');
-    const row = pack.length > 4 ? [[0.62, -0.62], [0.62, 0], [0.62, 0.62], [1.55, -0.34], [1.55, 0.34], [2.45, 0]] : pack.length > 2 ? [[0.62, -0.34], [0.62, 0.34], [1.55, 0]] : [[0.62, -0.32], [0.62, 0.32]];
+    const row = pack.length > 4 ? [[0.5, -0.6], [0.46, 0], [0.5, 0.6], [1.4, -0.31], [1.4, 0.31], [2.3, 0]] : pack.length > 2 ? [[0.48, -0.32], [0.48, 0.32], [1.38, 0]] : [[0.48, -0.32], [0.48, 0.32]]; // heads go between the other side's heads: each pack stands 15 cm to its own right
     pack.forEach((p, k) => {
-      const [bx, bz] = row[k] ?? [1.6, 0];
-      p.x = x - s * bx; p.z = z + bz * s; p.face = Math.atan2(s, 0); p.vx = p.vz = 0;
+      const [bx, bz] = row[k] ?? [1.9, 0];
+      p.x = x - s * bx; p.z = z + (bz + 0.15) * s; p.face = Math.atan2(s, 0); p.vx = p.vz = 0;
       p.act = { type: 'scrum', t: 0, dur: 30, lock: true };
     });
   }

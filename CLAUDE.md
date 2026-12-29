@@ -29,12 +29,15 @@ A 3D rugby league browser game for Joey and his friends, converted from the owne
 - Touch has a Sprint button (tap on and off, or hold; the ring is the energy).
 - After a try the scorer celebrates alone for about two seconds, then the team joins (`TIMES.score` 5 s). Roar, knee slide and leap are recordings.
 - Pictures (commit db893d7, added by the owner with another assistant): 60 logos and 685 player photos; sources in `IMAGE-SOURCES.md`. The photos are mostly CC BY-SA, so the credits must stay in the game: Credits screen, from `data/image-credits.json`. If photos change, rebuild that file from `IMAGE-SOURCES.md`, run `python3 tools/pack-images.py`, and put the changed `packs/*.json` on the play link (the play link has the packs, not `logos/` and `photos/`). Left off the play link because the crop missed the player: kitione-kautoga (eels), jahrome-hughes, liam-henry (panthers), jayden-brailey, daniel-tupou. Anything without a picture shows the drawn badge (`src/ui/emblems.js`) or card (`src/ui/playercard.js`).
+- Tackles, falls, get-ups and scrums are recordings of real people (30 December 2026): `assets/takes.json`, made by `tools/mocap/takes.py` from the CMU library (credited on the Credits screen). `take()` in `src/star/rugby.js` picks the recording; `contact()` in `src/render/view.js` puts a tackler's arms round the runner and binds the scrum. `act.back` = taken from behind (falls on his front), `act.on` = who a tackler has hold of.
+- In goal: every touch button says TOUCH DOWN (input mode `ingoal`) and grounds the ball at once; left alone a person has 1 second, or none with a defender within 3.2 m (`TIMES.autoGroundHuman`). A runner caught over the line nearly always gets the ball down. In Full rules the Bunker may still check a close one (up to about 4 seconds).
+- Joey's card uses his photo, `photos/joey.png`: on the play link only. Left out of GitHub on 30 December 2026 because the repository was public; add it once it is private again.
 - The play link is still private to the owner: nobody else can open it until he shares it from the page's share menu.
 - On phones the "low" quality setting is used: new grass and stands, but no television effect.
 
 ## To do
 - Try the realistic players on a real phone (speed with 26 of them has only been measured on a computer).
-- Tackles, falls, scrums and passes are still made by hand, joint by joint, on the new bodies; recordings of real tackles would be the next step.
+- Passes, the play-the-ball and the dummy half's pick-up are still made by hand, joint by joint.
 - Blind test with fresh reviewers: unlabelled screenshots against a real game; fix what gives it away.
 - Never played through by hand in testing: Easy balance after the new tackle help, Bunker, replay skip, set-play buttons, away-side matches, frame rate on a real phone (the new front-page Joey too).
 - Referee and touch judges are not drawn.

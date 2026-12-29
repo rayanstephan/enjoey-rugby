@@ -47,13 +47,13 @@ export const PLAYS = [null, 'hitup', 'far', 'near', 'crossover', 'back'];
 
 // How long things take, seconds.
 export const TIMES = {
-  hold: 0.72, holdMore: 0.4,           // tackled player held down, plus a random extra
-  getup: 0.38, heel: 0.3,              // back on his feet, ball heeled
+  hold: 0.62, holdMore: 0.3,           // tackled player held down, plus a random extra
+  getup: 0.72, heel: 0.3,              // back on his feet, ball heeled
   dead: 1.15, tap: 0.75, scrum: 1.7,   // pauses before play goes on
   kickoff: 1.2, human: 7,              // computer kick-off delay; a person has this long
   score: 5, half: 4.5,                 // celebration and half-time
   goalHuman: 60, goalCpu: 1.1, goalDone: 1.3,
-  autoGround: 0.5,
+  autoGround: 0.12, autoGroundHuman: 1, // over the line: how soon the ball goes down by itself. A person may run it round to the posts, unless somebody is near
   bunker: 3, bunkerEnd: 4,             // the Bunker's verdict comes at 3 s, play carries on at 4 s
 };
 // Skill drills (one person, no clock): the pause between rounds, the time a round may take, and when a kick is taken for a person who does nothing.

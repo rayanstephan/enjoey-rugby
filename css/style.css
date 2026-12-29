@@ -170,3 +170,8 @@ table.ladder tr.me th, table.ladder tr.me td { color: var(--gold); font-weight: 
 .kickpanel em { font-style: normal; font-weight: 900; font-size: 19px; color: #fff; } .kickpanel small { font-size: 14px; min-height: 1.2em; } .kickpanel .meter { height: 30px; } .kickpanel.aiming .meter { opacity: .35; }
 
 .prose details { margin: 12px 0; } .prose summary { cursor: pointer; font-weight: 800; padding: 10px 0; } .credits { padding-left: 18px; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+
+.ingoal .pad { background: rgba(31, 174, 90, .92) !important; color: #fff !important; font-size: 11px !important; line-height: 1.1; text-align: center; border-color: #fff; } .ingoal .pad.kick, .ingoal .pad.pass { font-size: 14px !important; }
+.ingoal .pad.sprint { opacity: 1; } .ingoal .pad.sprint * { opacity: 1 !important; }
+.pcpic:has(.photo) { padding: 0; } .pcpic .pcfig.photo { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; margin: 0; object-fit: cover; object-position: 50% 20%; }
+.pcard:has(.photo) .pcnum { color: #fff; text-shadow: 0 1px 3px #000, 0 0 8px rgba(0, 0, 0, .8); z-index: 1; } .pcard .pcovr, .pcard .pcbadge { z-index: 1; }

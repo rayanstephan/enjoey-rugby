@@ -270,7 +270,7 @@ export class Animator {
   // idle: play has stopped. ready: play is on and the ball is near, or he keeps goal.
   update(dt, s) {
     this.face.update(dt, s); const size = this.m.size, u = size * this.leg, yaw = this.m.group.rotation.y, d = yaw - (this.yaw ?? yaw), w = dt > 0 ? clamp((d - 2 * PI * Math.round(d / (2 * PI))) / dt, -14, 14) : 0; this.yaw = yaw;
-    const type = s.act?.type, whole = s.act?.clip ? { ...s.act, kind: s.act.clip, t: s.act.loop ? s.act.t : tail(s.act.t, LENGTH[s.act.clip], s.act.rest), travel: s.act.travel ?? 1 } : type && WHOLE[type] ? WHOLE[type](s.act) : null, lunge = type === 'tackle', kick = type === 'shot' || type === 'pass' || type === 'clear' || lunge, stumble = type === 'down' && !whole;
+    const type = s.act?.type, whole = s.act?.clip ? { ...s.act, kind: s.act.clip, t: s.act.loop ? s.act.t : tail(s.act.t, LENGTH[s.act.clip], s.act.rest), travel: s.act.travel ?? 1, mirror: s.act.mirror } : type && WHOLE[type] ? WHOLE[type](s.act) : null, lunge = type === 'tackle', kick = type === 'shot' || type === 'pass' || type === 'clear' || lunge, stumble = type === 'down' && !whole;
     const part = whole ? null : s.act ? PARTS[type] : s.holding ? PARTS.hold : null, full = s.act && !part && !kick && !whole && !stumble, M = this.move, q = this.q, h = this.h, tmp = this.tmp;
     this.feet.move(dt, s.side / size, s.forward / size, w);
     // Weight: a body leans the way it is being pushed. Into the run when it speeds up, back when it brakes, into

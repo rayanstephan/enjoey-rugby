@@ -90,7 +90,7 @@ export function runAction(m, p) {
   } else if (['down', 'getup'].includes(a.type)) { p.vx *= 0.88; p.vz *= 0.88; }
   else if (a.type === 'ground') { p.vx *= 0.95; p.vz *= 0.95; }
   else if (a.type === 'step') { p.vx += (Math.sin(a.a) * a.v - p.vx) * 0.26; p.vz += (Math.cos(a.a) * a.v - p.vz) * 0.26; }
-  if (p.act === a && a.t >= a.dur) p.act = a.type === 'down' ? { type: 'getup', t: 0, dur: 0.35, lock: true } : null;
+  if (p.act === a && a.t >= a.dur) p.act = a.type === 'down' ? { type: 'getup', t: 0, dur: a.fall ? 0.7 : 0.3, lock: true } : null;
 }
 
 // The ball leaves the hands, or the boot.
@@ -167,7 +167,13 @@ function contest(m, p, a) {
     m.events.push({ type: 'tackle', p: p.i, on: c.i, big: a.type === 'hit', count: m.set.tackle, last: false });
     return looseBall(m, c, true);
   }
-  if (c.act?.type === 'ground' && c.act.order && rnd(m) < 0.6) return; // too late to stop him
+  // Over the line, or already diving for it: he gets the ball down with the tackler on his back. Now and then he is held up.
+  const over = c.x * dirOf(m, c.team) > m.pitch.length / 2 - 0.1;
+  if ((c.act?.type === 'ground' && c.act.order) || (over && rnd(m) < (human(m, c) ? 0.95 : human(m, p) ? 0.7 : 0.85))) {
+    p.act = { ...a, dur: a.t + 0.9, made: true, on: c.i };
+    if (c.act?.type !== 'ground') { c.act = null; startGround(m, c, true); }
+    return;
+  }
   wrapUp(m, c, p, a.type);
   m.tk.again = again;
 }
