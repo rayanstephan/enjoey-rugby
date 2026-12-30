@@ -3,7 +3,7 @@
 import * as T from '../../vendor/three.js';
 import { FIST, FLAT, RELAXED, inside, seat } from './grip.js';
 
-const { min, max, sin, cos, PI, acos } = Math, clamp = (v, a, b) => min(b, max(a, v)), V = (x, y, z) => new T.Vector3(x, y, z), X = V(1, 0, 0);
+const { min, max, sin, cos, PI, acos } = Math, clamp = (v, a, b) => min(b, max(a, v)), V = (x, y, z) => new T.Vector3(x, y, z), X = V(1, 0, 0), ss = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 // --- ways to hold the ball. c: its middle, a: its long axis; L, R: wrist, the way the fingers point, the way the palm faces, and how
 // much the hand is on the job (0: it moves as recorded).
@@ -20,13 +20,15 @@ const IN = 0.66, BACK = 0.8, ASIDE = 0.36;
 export class Arms {
   constructor(mesh) { this.m = mesh; this.v = Array.from({ length: 16 }, () => V(0, 0, 0)); this.q = Array.from({ length: 8 }, () => new T.Quaternion()); this.mat = new T.Matrix4(); }
   // The place on the chest, in the world.
-  place(p, out) { return this.m.bones.chest.localToWorld(out.copy(p)); }
+  // On a man with a thicker body than usual (stout, body.js) places ahead of him and at his sides are that much further out; spot() is the way back.
+  place(p, out) { out.copy(p); const t = this.m.stout; if (t?.front) { out.z += t.front * ss(0.02, 0.18, p.z); out.x += Math.sign(p.x) * t.side * ss(0.15, 0.24, Math.abs(p.x)); } return this.m.bones.chest.localToWorld(out); }
+  spot(world, out) { this.m.bones.chest.worldToLocal(out.copy(world)); const t = this.m.stout; if (t?.front) { out.z -= t.front * ss(0.02, 0.18 + t.front, out.z); out.x -= Math.sign(out.x) * t.side * ss(0.15, 0.24 + t.side, Math.abs(out.x)); } return out; }
   way(d, out) { return out.copy(d).transformDirection(this.m.bones.chest.matrixWorld); }
 
   // Which way the elbow points, as a direction square to the line from shoulder to wrist. Down and out by preference; but the
   // upper arm and forearm must pass round the chest, not through it, so other ways are tried and the best one is moved to gently.
   elbow(S, side, o, d, l, A, C, pole, w) {
-    const M = this.inv2 ??= new T.Matrix4(), chest = this.m.bones.chest, E = (this.el ??= { L: null, R: null }), a = this.e1 ??= V(0, 0, 0), b = this.e2 ??= V(0, 0, 0), q = this.e3 ??= V(0, 0, 0), g = this.e4 ??= V(0, 0, 0); M.copy(chest.matrixWorld).invert();
+    const M = this.inv2 ??= new T.Matrix4(), chest = this.m.bones.chest, E = (this.el ??= { L: null, R: null }), a = this.e1 ??= V(0, 0, 0), b = this.e2 ??= V(0, 0, 0), q = this.e3 ??= V(0, 0, 0), g = this.e4 ??= V(0, 0, 0), { side: ts = 0, front: tf = 0, back: tb = 0 } = this.m.stout ?? {}; M.copy(chest.matrixWorld).invert();
     { const b2 = this.back ?? 0, h2 = this.high ?? 0; this.way(q.set(side * (0.55 - 0.3 * b2 - 0.35 * h2), -0.8 + 0.42 * b2 - 0.2 * h2, -0.2 - 0.7 * b2 + 0.2 * h2), q).normalize(); } /* with the ball tucked the elbow goes back */ const k = clamp((A * A + l * l - C * C) / (2 * A * l), -1, 1), up = A * k, out = A * Math.sqrt(1 - k * k);
     a.set(0, 1, 0).applyQuaternion(chest.getWorldQuaternion(this.q[7])); a.addScaledVector(d, -a.dot(d)); if (a.lengthSq() < 1e-4) a.set(0, 0, 1).addScaledVector(d, -d.z); a.normalize(); b.crossVectors(d, a);
     let best = 0, cost = 1e9; const near = E[S];
@@ -34,7 +36,7 @@ export class Arms {
       const an = (i / 24) * 2 * PI; pole.copy(a).multiplyScalar(cos(an)).addScaledVector(b, sin(an)); let c = 1 - pole.dot(q); if (near !== null) { const f = Math.abs(((an - near + 3 * PI) % (2 * PI)) - PI); c += 0.25 * f; }
       for (const t of [0.45, 0.7, 1, 1.3, 1.6]) { // points down the upper arm (to 1) and the forearm (from 1)
         if (t <= 1) g.copy(d).multiplyScalar(up * t).addScaledVector(pole, out * t); else g.copy(d).multiplyScalar(up + (l - up) * (t - 1)).addScaledVector(pole, out * (2 - t));
-        g.add(o); if (this.keep) c += 5 * inside(this.keep, g, 0.043 * this.m.size); g.applyMatrix4(M); const y = g.y; if (y > 0.12 || y < -0.5) continue; const r = Math.hypot(g.x / 0.215, (g.z - 0.01) / (g.z > 0 ? 0.185 : 0.15)); if (r < 1) c += (1 - r) * 9 * (t < 0.6 ? 0.5 : 1);
+        g.add(o); if (this.keep) c += 5 * inside(this.keep, g, 0.043 * this.m.size); g.applyMatrix4(M); const y = g.y; if (y > 0.12 || y < -0.5) continue; const r = Math.hypot(g.x / (0.215 + ts), (g.z - 0.01) / (g.z > 0 ? 0.185 + tf : 0.15 + tb)); if (r < 1) c += (1 - r) * 9 * (t < 0.6 ? 0.5 : 1);
       }
       if (c < cost) { cost = c; best = an; }
     }
@@ -59,12 +61,12 @@ export class Arms {
 
   // How the fingers of a hand are: curl (one over the radius they follow), thumb out 0 to 1. Changes flow.
   fingers(dt, S, curl, thumb, fast = 16) { const g = this.m.grasp?.[S]; if (!g) return; const k = 1 - Math.exp(-dt * fast); g.x += (curl - g.x) * k; g.y += (thumb - g.y) * k; }
-  // A free arm swings past shirt and shorts, not through them: when wrist or fingers come inside, the arm opens a little.
+  // A free arm swings past shirt and shorts, not through them: when forearm, wrist or fingers come inside, the arm opens a little.
   clear(S) {
-    const B = this.m.bones, side = S === 'L' ? 1 : -1, z = this.m.size, p = this.c1 ??= V(0, 0, 0), ax = this.c2 ??= V(0, 0, 0); let deep = 0;
-    for (const y of [0.09, 0, -0.07, -0.14]) for (const [bone, cy, cz, rx, rz, lo, hi] of [['hips', 0.02, 0.01, 0.235, 0.2, -0.26, 0.2], ['chest', -0.12, 0.02, 0.235, 0.205, -0.3, 0.12]]) {
-      p.set(0, y, 0); B['hand' + S].localToWorld(p); B[bone].worldToLocal(p); if (p.y < lo || p.y > hi) continue; const r = Math.hypot(p.x / rx, (p.z - cz) / rz); if (r < 1) deep = max(deep, (1 - r) * 0.22 * (p.x * side < 0 ? 1.8 : 1)); }
-    const a = (this.wide ??= { L: 0, R: 0 }); a[S] += (min(0.55, deep / 0.45) - a[S]) * 0.3; if (a[S] < 0.004) return;
+    const B = this.m.bones, side = S === 'L' ? 1 : -1, z = this.m.size, { side: ts = 0, front: tf = 0 } = this.m.stout ?? {}, p = this.c1 ??= V(0, 0, 0), ax = this.c2 ??= V(0, 0, 0); let deep = 0;
+    const L = B['hand' + S].position.length(); for (const y of [[-0.3 * L, 'fore'], [-0.55 * L, 'fore'], [-0.8 * L, 'fore'], [0, 'hand'], [-0.07, 'hand'], [-0.14, 'hand']]) for (const [bone, cy, cz, rx, rz, lo, hi] of [['hips', 0.02, 0.01, 0.235 + ts, 0.2, -0.26, 0.2], ['chest', -0.12, 0.02, 0.235 + ts, 0.205 + tf, -0.3, 0.12]]) {
+      p.set(0, y[0], 0); B[y[1] + S].localToWorld(p); B[bone].worldToLocal(p); if (p.y < lo || p.y > hi) continue; const r = Math.hypot(p.x / rx, (p.z - cz) / rz); if (r < 1) deep = max(deep, (1 - r) * 0.22 * (p.x * side < 0 ? 1.8 : 1)); }
+    const a = (this.wide ??= { L: 0, R: 0 }); a[S] += (min(0.8, deep / 0.25) - a[S]) * 0.4; if (a[S] < 0.004) return;
     ax.set(0, 0, 1).applyQuaternion(B.chest.getWorldQuaternion(this.q[7])); const arm = B['arm' + S], q = this.q[6]; arm.parent.getWorldQuaternion(q).invert(); ax.applyQuaternion(q); arm.quaternion.premultiply(q.setFromAxisAngle(ax, side * a[S])); arm.updateMatrixWorld(true);
   }
 

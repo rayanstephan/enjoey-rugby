@@ -13,7 +13,7 @@ export const faceReady = typeof Image === 'undefined' ? Promise.resolve(null) : 
 export function loadStar() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY));
-    if (s?.look) return { ...DEFAULT_STAR, ...s, size: percent(s.size), look: { ...DEFAULT_STAR.look, ...s.look } };
+    if (s?.look) return { ...DEFAULT_STAR, ...s, height: DEFAULT_STAR.height, size: percent(s.size), look: { ...DEFAULT_STAR.look, ...s.look } };
   } catch { /* first visit, or storage is off */ }
   return structuredClone(DEFAULT_STAR);
 }

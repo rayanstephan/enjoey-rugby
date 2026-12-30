@@ -112,7 +112,6 @@ export function star(app, el) {
   const skins = [...new Set([...SKINS.slice(0, 3), DEFAULT_STAR.look.skin, ...SKINS.slice(3)])].map((c, i) => [c, `Skin tone ${i + 1}`]);
   const body = h('div.scroll'), fill = () => { const s = app.star, drawn = !s.look.photo; wipe(body,
     range('Shirt number', 1, 99, s.number, String, (v) => upd({ number: v })),
-    range('Height', 130, 200, s.height, (v) => (v / 100).toFixed(2) + ' m', (v) => upd({ height: v })),
     bigBack(app), h('p.note', 'The bigger Joey is, the harder he is to tackle: a giant shakes tacklers off. A mini Joey is quick but easy to hold.'),
     seg('Face', [[true, 'Photo'], [false, 'Drawn']], s.look.photo, (v) => { upd({}, { photo: v }); fill(); }),
     drawn && swatch('Skin', skins, s.look.skin, (v) => upd({}, { skin: v })),

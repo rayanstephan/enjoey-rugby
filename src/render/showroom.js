@@ -48,7 +48,8 @@ export class Showroom {
   }
   show(info, kit) {
     this.want = [info, kit]; if (this.star === null) return; // still on its way
-    const S = this.star, t = this.skills?.t ?? 4.3; this.mesh?.dispose(); this.mesh = null; this.skills = null; this.h = info.height / 180;
+    const S = this.star, t = this.skills?.t ?? 4.3; this.mesh?.dispose(); this.mesh = null; this.skills = null; this.h = info.height / 180; { const g = Math.max(1, this.h), K = this.key.shadow; Object.assign(K.camera, { left: -1.5 * g, right: 1.5 * g, top: 1.9 * g, bottom: -1.5 * g, far: 500 * g }); K.camera.updateProjectionMatrix(); K.normalBias = 0.008 * g; this.key.position.set(3.9 * g, 4.1 * g, 1.9 * g); } // the shadows reach a giant's head and feet
+   
     if (S) {
       const look = { ...S.starLook(info.look), bulk: S.bulk(info.size) };
       const id = (this.job = {}); S.looks.hairReady(look).then(() => { if (this.job !== id) return; this.mesh = S.make({ ...info, look }, kit, { detail: 2048, fine: true }); this.scene.add(this.mesh.group); this.anim = new S.Animator(this.mesh, 0.2); this.skills = new S.Skills(this.mesh, this.anim); this.skills.t = t; }).catch((e) => { console.warn(e); this.star = false; this.show(info, kit); });

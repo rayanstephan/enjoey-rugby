@@ -104,7 +104,7 @@ export class Skills extends Arms {
     // Eyes, then hands
     this.watch(dt, this.rest ? 0 : EYES(t), SELL(t)); g.updateMatrixWorld(true);
     // While a ball is on its way the open hands follow it: they lean to the line it comes in on, more the nearer it is.
-    const f = this.fly, c = f && !f.away && !f.foot ? ss(f.to - 0.5, f.to - 0.12, t) * (1 - ss(f.to - 0.07, f.to, t)) : 0, o = (this.toward ??= V(0, 0, 0)); if (c > 0) { this.m.bones.chest.worldToLocal(o.copy(this.ball)).sub(now.c); const l = o.length(); o.multiplyScalar((c * min(0.13, l * 0.22)) / (l || 1)); }
+    const f = this.fly, c = f && !f.away && !f.foot ? ss(f.to - 0.5, f.to - 0.12, t) * (1 - ss(f.to - 0.07, f.to, t)) : 0, o = (this.toward ??= V(0, 0, 0)); if (c > 0) { this.spot(this.ball, o).sub(now.c); const l = o.length(); o.multiplyScalar((c * min(0.13, l * 0.22)) / (l || 1)); }
     const speedNow = SPEED(t); for (const S of ['L', 'R']) { const h = now[S]; if (c > 0) h.p.add(o);
       // On the ball the palm lies on the leather; on its way to a catch the hand is open and closes as it arrives. A free hand is half closed, a running one a loose fist.
       const free = h.w < 0.003, gap = this.v[9].copy(this.ball).sub(this.place(h.p, this.v[10])).length(), arriving = f && !f.away, on = free || h.air ? 0 : arriving ? ss(f.to - 0.05, f.to + 0.0, t) : f ? 0 : 1; this.hug ??= { c: this.ball, a: this.v[11], k: swell(this.m?.scale ?? 1) }; this.hug.a.set(0, 1, 0).applyQuaternion(this.turn);

@@ -129,6 +129,15 @@ function fill(look, p, i) {
   const legs = bell(y, 0.2, 0.86, 0.06), c = 0.115 + (0.95 - Math.min(0.95, y)) * 0.1; if (legs > 0 && ax < 0.3) { p[i] += Math.sign(x) * (ax - c) * 0.1 * b * legs; p[i + 2] += (z - 0.01) * 0.1 * b * legs; }
   if (ax > 0.2 && y > 1.05 && y < 1.5) { const w = step01(0.2, 0.25, ax) * (1 - step01(0.42, 0.5, ax)); const t = (ax - 0.21448) / 0.16816, cy = 1.42356 - 0.1944 * t, off = y - cy; p[i + 1] += off * 0.12 * b * w; p[i + 2] += (z - 0.018) * 0.12 * b * w; } // arms
 }
+// Big Back Mode, b: 0 to 1, on top of the star's own build: wider shoulders and back, thicker arms, thighs and calves. The waist stays, and so does the neck hole.
+function brawn(p, i, b) {
+  const x = p[i], y = p[i + 1], z = p[i + 2], ax = Math.abs(x), chest = bell(y, 1.16, 1.4, 0.08) * (1 - step01(0.2, 0.27, ax));
+  p[i] += x * 0.07 * b * chest; p[i + 2] += z * (z > 0 ? 0.07 : 0.1) * b * chest;
+  const c = 0.115 + (0.95 - Math.min(0.95, y)) * 0.1; if (ax < 0.32 && y < 1) { const k = (0.13 * bell(y, 0.52, 0.9, 0.07) + 0.14 * bell(y, 0.2, 0.42, 0.05)) * b; if (k > 0) { const out = ax - c; p[i] += Math.sign(x) * (out > 0 ? out : out * 0.35) * k; p[i + 2] += (z - 0.01) * k; } }
+  if (ax > 0.18 && y > 1.0 && y < 1.53) { const t = (ax - 0.21448) / 0.16816, cy = 1.42356 - 0.1944 * t, off = y - cy, w = step01(0.19, 0.25, ax) * (1 - step01(0.5, 0.58, ax)), k = (t < 1.55 ? 0.24 : 0.16) * b * w; p[i + 1] += off * k; p[i + 2] += (z - 0.018) * k; p[i] += Math.sign(x) * 0.014 * b * step01(0.19, 0.23, ax) * (1 - step01(0.27, 0.34, ax)); }
+}
+// How much further out his body is than the arms were made for, in metres of a 1.8 m man: at the side, in front, behind (arms.js).
+export const stout = (b = 0, star = false) => ({ side: (star ? 0.032 : 0) + 0.024 * b, front: (star ? 0.02 : 0) + 0.03 * b, back: (star ? 0.02 : 0) + 0.024 * b });
 // A league player's frame. b: 0.3 a lean winger, 1 a big back-rower, 1.4 a front-rower. Thick neck and shoulders, deep chest and back, big arms, thighs and calves.
 function solid(p, i, b) {
   if (!b) return; const x = p[i], y = p[i + 1], z = p[i + 2], ax = Math.abs(x), big = Math.max(0, b - 0.8);
@@ -146,7 +155,7 @@ function shape(L, look, mix, level) {
   D.faces.forEach((f, k) => { const w = (mix[f] ?? 0) / 6000; if (!w) return; const o = k * n * 3; for (let i = 0; i < n; i++) { const a = (ids ? ids[i] : i) * 3, b = o + i * 3; p[a] += L.face[b] * w; p[a + 1] += L.face[b + 1] * w; p[a + 2] += L.face[b + 2] * w; } });
   if (Array.isArray(look.face)) { if (level < 0) shapeScalp(look.face, p); else shapeFace(level, look.face, p); }
   if (look.wide || look.build) for (let i = 0; i < p.length; i += 3) fill(look, p, i);
-  if (look.bulk) for (let i = 0; i < p.length; i += 3) solid(p, i, look.bulk); // Big Back Mode
+  if (look.bulk) for (let i = 0; i < p.length; i += 3) brawn(p, i, look.bulk); // Big Back Mode
   if (level >= 0) { hang(L, p); ease(L, p); }
   return p;
 }
@@ -271,6 +280,6 @@ export function makePlayerMesh(info, kit, { keeper = false, detail = 512, shadow
   dye.fringe.value = look.style === 'joey' ? 1 : 0; dye.lids.value = look.lids ?? 0; dye.young.value = look.smooth ?? 0;
   HANDS.forEach((h, q) => { dye.handIn.value[q].copy(R.inv[h]); dye.handOut.value[q].copy(R.inv[h]).invert(); });
   setKit(kit);
-  return { group, grasp: { L: dye.grasp.value[0], R: dye.grasp.value[1] }, root, mesh, bones, mood, heat, scale: info.height / 180, size: k, dims: R.dims, setKit, closeUp(on, fine = true) { level(on ? 0 : home); if (home && fine) sharp(on ? 1024 : detail); },
+  return { group, stout: stout(look.bulk, !!look.wide), grasp: { L: dye.grasp.value[0], R: dye.grasp.value[1] }, root, mesh, bones, mood, heat, scale: info.height / 180, size: k, dims: R.dims, setKit, closeUp(on, fine = true) { level(on ? 0 : home); if (home && fine) sharp(on ? 1024 : detail); },
     dispose() { gone = true; map.dispose(); dye.chest?.value.dispose(); mat.dispose(); mesh.skeleton.dispose(); geo.forEach((g) => g?.dispose()); hair.forEach((g) => g?.children.forEach((h) => { h.geometry.dispose(); if (!h.userData.keep) h.material.dispose(); })); group.removeFromParent(); } };
 }
