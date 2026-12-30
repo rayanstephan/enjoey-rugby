@@ -16,11 +16,11 @@ export class Showroom {
     this.r = renderer; this.scene = new T.Scene(); this.cam = new T.PerspectiveCamera(26, 1, 0.1, 400); this.scene.background = new T.Color('#0a1122');
     const { map } = makeSky(renderer); this.scene.environment = map; this.scene.environmentIntensity = 0.34; this.env = map;
     const key = (this.key = new T.DirectionalLight('#fff0da', 4.6)); key.castShadow = true; key.shadow.mapSize.setScalar(2048); Object.assign(key.shadow.camera, { left: -1.5, right: 1.5, top: 1.9, bottom: -1.5 }); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.008; key.shadow.radius = 2.5; key.position.set(3.9, 4.1, 1.9);
-    const rim = new T.DirectionalLight('#e6eeff', 1.9), rim2 = new T.DirectionalLight('#bcd2ff', 1.1); rim.position.set(-4, 1.9, -1.2); rim2.position.set(-0.3, 1.8, -4); this.scene.add(key, rim, rim2, new T.HemisphereLight('#c8dcff', '#3f5a30', 0.38));
+    const rim = new T.DirectionalLight('#e6eeff', 1.9), rim2 = new T.DirectionalLight('#bcd2ff', 1.1); rim.position.set(-4, 1.9, -1.2); rim2.position.set(-0.3, 1.8, -4); this.scene.add(key, rim, rim2, new T.HemisphereLight('#c8dcff', '#4c5140', 0.38));
     this.path = { value: new T.Vector2() }; this.far = { value: 5 }; this.at0 = new T.Vector3(); this.backdrop = null; this.ground();
     this.ball = makeBall({ fine: true }); this.ball.visible = false; this.scene.add(this.ball);
     this.turn = 0; this.spin = 0; this.close = 0; this.closeNow = 0; this.shift = 0.22; this.play = true; this.slide = 0;
-    this.film = new Film(renderer); this.pace = { n: 0, t: 0 }; // the same television picture as in a match, while the device keeps up
+    this.film = new Film(renderer); this.film.mat.uniforms.lens.value = 1; this.pace = { n: 0, t: 0 }; // the same television picture as in a match, while the device keeps up
     this.star = null; loadStar().then((s) => { this.star = s; if (this.want) this.show(...this.want); }).catch((e) => { console.warn('The close-up body did not load', e); this.star = false; if (this.want) this.show(...this.want); });
   }
   // The stadium out of focus behind him, and real grass that runs under his boots.
@@ -41,7 +41,7 @@ export class Showroom {
         float mow = 0.9 + 0.2 * smoothstep(0.47, 0.53, abs(fract(vG.y / 10.0) - 0.5) * 2.0); // the mower's stripes, five metres each
         float chalk = smoothstep(0.05 + fwidth(vG.y), 0.05 - 0.3 * fwidth(vG.y), abs(mod(vG.y + 5.0, 10.0) - 5.0 + 1.6)) * 0.85 * min(1.0, 0.1 / (fwidth(vG.y) + 0.03)); // a line every ten metres
         g = mix(g * mix(1.0, m, 0.35) * vec3(0.44, 0.68, 0.30) * mow, vec3(0.78, 0.80, 0.76) * (0.55 + 0.6 * m), chalk);
-        diffuseColor = vec4(g, smoothstep(far + 6.5, far + 1.0, vFar));`).replace('#include <opaque_fragment>', `outgoingLight *= 0.52 * smoothstep(9.0, 0.4, length(vP)) + 0.42; // lit all over, a little more around him
+        diffuseColor = vec4(g, smoothstep(max(far, 6.8) + 6.5, max(far, 6.8) + 1.0, vFar));`).replace('#include <opaque_fragment>', `outgoingLight *= 0.52 * smoothstep(9.0, 0.4, length(vP)) + 0.42; // lit all over, a little more around him
         #include <opaque_fragment>`);
     };
     // Where a boot stands no light gets under it: a soft dark patch, fainter as the boot lifts.

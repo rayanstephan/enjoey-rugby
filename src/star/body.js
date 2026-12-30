@@ -240,7 +240,17 @@ function roundSkull(g, point = g.point) {
 }
 
 // info: a player from data/teams.js. detail: texture size; 1024 and up also uses the close-up model.
-const smooth = (g, inv) => digits(finer(finer(g, (x, y, z, hand) => (hand ? 0.0045 : 0.013)), (x, y, z, hand) => (hand ? 0.0045 : 0.03)), HANDS.map((h) => inv[h])); // fine: the star in close-up
+// The head and the neck are two pieces whose edges lie on each other. They get the same direction, bones and expression there, or a line of light shows between them.
+function seal(g) {
+  const { position: P, normal: N, uv: U, skinIndex: I, skinWeight: W, mood0: M } = g.attributes, head = [], neck = [];
+  for (let i = 0; i < P.count; i++) { const y = P.getY(i); if (y < 1.52 || y > 1.64) continue; if (U.getX(i) < 0.5 && U.getY(i) > 0.5) head.push(i); else if (U.getX(i) > 0.5 && U.getY(i) > 0.28 && U.getY(i) < 0.5) neck.push(i); }
+  for (const j of neck) for (const i of head) if (Math.hypot(P.getX(i) - P.getX(j), P.getY(i) - P.getY(j), P.getZ(i) - P.getZ(j)) < 0.0003) {
+    const x = N.getX(i) + N.getX(j), y = N.getY(i) + N.getY(j), z = N.getZ(i) + N.getZ(j), l = Math.hypot(x, y, z) || 1; N.setXYZ(i, x / l, y / l, z / l); N.setXYZ(j, x / l, y / l, z / l); P.setXYZ(j, P.getX(i), P.getY(i), P.getZ(i));
+    for (let k = 0; k < 4; k++) { I.setComponent(j, k, I.getComponent(i, k)); W.setComponent(j, k, W.getComponent(i, k)); if (k < 3) M.setComponent(j, k, M.getComponent(i, k)); } break;
+  }
+  return g;
+}
+const smooth = (g, inv) => digits(finer(finer(seal(g), (x, y, z, hand) => (hand ? 0.0045 : 0.013)), (x, y, z, hand) => (hand ? 0.0045 : 0.03)), HANDS.map((h) => inv[h])); // fine: the star in close-up
 export function makePlayerMesh(info, kit, { keeper = false, detail = 512, shadow = true, fine = false } = {}) {
   const look = { ...finishLook(info.look, info.id ?? info.name), keeper }, who = look.young ? 'child' : 'adult', R = RIGS[who], mix = faceMix(info), geo = [], hair = [];
   const bones = {}, list = [];

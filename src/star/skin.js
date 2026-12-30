@@ -31,7 +31,7 @@ const FOLDS = { value: pattern((x, y) => 0.62 * ridge(x, y, 5, 2, 21) * (0.25 + 
 
 // Light bends round skin, red the furthest, and shines through at the edge of a shadow.
 const LIGHTS = T.ShaderChunk.lights_physical_pars_fragment.replace('vec3 irradiance = dotNL * directLight.color;', `vec3 irradiance = dotNL * directLight.color;
-	vec3 through = skinPart * vec3(0.36, 0.13, 0.07); vec3 soft = clamp((dot(geometryNormal, directLight.direction) + through) / (1.0 + through), 0.0, 1.0); soft *= mix(vec3(1.0), soft, skinPart * 0.25);`)
+	vec3 through = skinPart * vec3(0.27, 0.13, 0.085); vec3 soft = clamp((dot(geometryNormal, directLight.direction) + through) / (1.0 + through), 0.0, 1.0); soft *= mix(vec3(1.0), soft, skinPart * 0.25);`)
   .replace(/reflectedLight\.directDiffuse \+= irradiance \* /, 'reflectedLight.directDiffuse += (skinPart > 0.0 ? soft * directLight.color : irradiance) * ');
 if (!LIGHTS.includes('soft * directLight.color')) throw new Error('three.js has changed: see LIGHTS in skin.js');
 
@@ -43,9 +43,9 @@ const FINE_HEAD = `
   vec3 bend(vec3 p, vec3 n, float face) { vec2 dh = vec2(dot(slope, dFdx(vRest)), dot(slope, dFdy(vRest))); vec3 sx = dFdx(p), sy = dFdy(p), r1 = cross(sy, n), r2 = cross(n, sx); float det = dot(sx, r1) * face; vec3 g = sign(det) * (dh.x * r1 + dh.y * r2); return normalize(max(abs(det), 1e-12) * n - g); }
   float line(float x, float at, float w) { float d = (x - at) / w; return exp(-d * d); }`;
 const FINE_SKIN = `
-          float mott = tri(pores, vRest + own * 0.013, 3.1, 0.0).b - 0.5, fleck = tri(pores, vRest, 11.0, 0.16).b - 0.5, pore = tri(pores, vRest, 27.0, head ? 0.34 : 0.26).b - 0.5; vec3 bare = flesh; float side = smoothstep(-0.2, 0.7, vNo.z);
+          float mott = tri(pores, vRest + own * 0.013, 3.1, 0.0).b - 0.5, fleck = tri(pores, vRest, 11.0, 0.16).b - 0.5, pore = tri(pores, vRest, 27.0, head ? 0.48 : 0.34).b - 0.5; vec3 bare = flesh; float side = smoothstep(-0.2, 0.7, vNo.z);
           if (limb) diffuseColor.rgb = mix(diffuseColor.rgb, bare, 0.8); else { bare *= mix(vec3(0.92, 0.86, 0.84), vec3(0.62, 0.52, 0.50), smoothstep(1.49, 1.535, vRest.y) * smoothstep(-0.02, 0.05, vRest.z)); diffuseColor.rgb = mix(diffuseColor.rgb, bare, 0.92 * smoothstep(1.545, 1.505, vRest.y)); } // the neck, in the shade of the jaw
-          diffuseColor.rgb *= 1.0 + mott * vec3(0.30, 0.52, 0.58) + fleck * vec3(0.20, 0.34, 0.36) + pore * vec3(0.10, 0.14, 0.15);
+          diffuseColor.rgb *= 1.0 + mott * vec3(0.30, 0.52, 0.58) + fleck * vec3(0.20, 0.34, 0.36) + pore * vec3(0.17, 0.22, 0.23);
           if (head) { vec3 q = vec3(abs(vRest.x), vRest.y, vRest.z); float flush = (0.35 + 0.65 * heat) * (0.8 * exp(-(pow((q.x - 0.046) / 0.022, 2.0) + pow((q.y - 1.615) / 0.024, 2.0))) + 0.7 * exp(-(pow(q.x / 0.014, 2.0) + pow((q.y - 1.618) / 0.012, 2.0)))) * smoothstep(0.0, 0.05, q.z) + 0.5 * smoothstep(0.072, 0.082, q.x); diffuseColor.rgb *= mix(vec3(1.0), vec3(1.06, 0.80, 0.75), clamp(flush, 0.0, 1.0) * (0.75 + 0.9 * (fleck + 0.5))); }
           tile = vec3(0.5, 0.5, 0.5 + pore); wet = smoothstep(0.08, 0.26, fleck + 0.5 * mott) * heat;
           float dt = vDigit.x, back = vDigit.y, lat = vDigit.z, big = max(vDigit.w, 0.5); float finger = 1.0 - smoothstep(8.0, 8.8, dt);
@@ -61,7 +61,8 @@ const FINE_CLOTH = `
           vec3 wide = tri(folds, vRest + own * 0.1, 1.55, 0.52), small = tri(folds, vRest * vec3(1.0, 0.8, 1.0) + own.yxz * 0.1, 3.3, 0.25); float bulk = wide.b * 0.65 + small.b * 0.35;
           { float sx = sign(vRest.x), px = abs(vRest.x), low = 1.0 - smoothstep(1.0, 1.14, vRest.y), body = (1.0 - vArm) * step(0.86, vRest.y); vec2 dir = normalize(mix(vec2(0.8, 0.6), vec2(0.25, 1.0), low)); // pulled from the armpits, bunched at the waist
             vec2 fq = vec2(dot(vec2(px, vRest.y), vec2(dir.y, -dir.x)) * 2.4, dot(vec2(px, vRest.y), dir) * 1.0) + own.yx + (vRest.z > 0.0 ? 0.0 : 0.4) + sx * vec2(0.31, 0.17); vec3 pull = texture2D(folds, fq).rgb; float mid = smoothstep(0.0, 0.06, px) * body; slope -= 0.55 * mid * vec3((pull.x - 0.5) * dir.y * sx + (pull.y - 0.5) * dir.x * sx, -(pull.x - 0.5) * dir.x + (pull.y - 0.5) * dir.y, 0.0); bulk = mix(bulk, pull.b, 0.4 * mid); }
-          vec2 cq = vec2(vRest.x / 0.36 + 0.5, (vRest.y - 1.04) / 0.36); if (vRest.z > 0.0 && vArm < 0.5 && cq.x > 0.0 && cq.x < 1.0 && cq.y > 0.0 && cq.y < 1.0) { vec4 ink = texture2D(chest, cq); diffuseColor.rgb = mix(diffuseColor.rgb, ink.rgb / max(ink.a, 0.01), ink.a); }
+          vec2 cq = vec2(vRest.x / 0.36 + 0.5, (vRest.y - 1.04) / 0.36); if (vRest.z > 0.0 && vArm < 0.5 && cq.x > 0.0 && cq.x < 1.0 && cq.y > 0.0 && cq.y < 1.0) { vec4 ink = texture2D(chest, cq + (vec2(bulk) - 0.5) * vec2(0.012, 0.018)); float worn = smoothstep(0.30, 0.62, tri(pores, vRest, 19.0, 0.0).b + 0.35 * bulk); diffuseColor.rgb = mix(diffuseColor.rgb, ink.rgb / max(ink.a, 0.01) * 0.93 + 0.02, ink.a * (0.80 + 0.18 * worn)); } // the print moves with the folds and is a little worn
+          { float knit = tri(pores, vRest, 46.0, 0.0).b - 0.5, damp = smoothstep(0.02, 0.22, tri(pores, vRest + own.yxz * 0.1, 1.7, 0.0).b - 0.42) * smoothstep(1.20, 1.44, vRest.y) * heat; diffuseColor.rgb *= 1.0 + 0.16 * knit - 0.16 * damp; } // the knit, and sweat round the neck
           diffuseColor.rgb *= 0.84 + 0.46 * bulk; diffuseColor.rgb *= 1.0 - 0.3 * line(vArm, 0.5, 0.03 + fwidth(vArm)); if (!gl_FrontFacing) diffuseColor.rgb *= 0.45;`;
 
 export function playerMaterial(map, { keeper = false, seed = 0, fine = false } = {}) {
@@ -112,7 +113,7 @@ export function playerMaterial(map, { keeper = false, seed = 0, fine = false } =
     plain(s); const swap = (a, b) => { if (!s.fragmentShader.includes(a)) throw new Error('skin.js: missing ' + a.slice(0, 60)); s.fragmentShader = s.fragmentShader.replace(a, b); };
     s.vertexShader = s.vertexShader.replace('varying vec3 vRest;', 'varying vec3 vRest; attribute vec4 digit; varying vec3 vNo; varying vec4 vDigit;').replace('vRest = position;', 'vRest = position; vNo = normal; vDigit = digit;');
     swap('float skinPart = 0.0;', 'float skinPart = 0.0;' + FINE_HEAD); const f = s.fragmentShader, a = f.indexOf('// S1'), b = f.indexOf('// S2'), c = f.indexOf('// C1'), d = f.indexOf('// C2'); s.fragmentShader = f.slice(0, a) + FINE_SKIN + f.slice(b, c) + FINE_CLOTH + f.slice(d);
-    swap('smoothstep(0.60, 0.72, texture2D(pores, vMapUv * 5.0 + own.yx).b)', '(wet * 1.5 - 0.35 + dull)'); swap('if (skinPart > 0.5 || cloth) normal = normalize(normal + tbn', 'if (skinPart > 0.5 || cloth) { if (cloth || vRest.y < 1.53) normal = normalize(vNormal) * faceDirection; normal = bend(-vViewPosition, normal, faceDirection); } else if (false) normal = normalize(normal + tbn');
+    swap('smoothstep(0.60, 0.72, texture2D(pores, vMapUv * 5.0 + own.yx).b)', '(wet * 1.1 - 0.55 + dull)'); swap('if (skinPart > 0.5 || cloth) normal = normalize(normal + tbn', 'if (skinPart > 0.5 || cloth) { if (cloth || vRest.y < 1.53) normal = normalize(vNormal) * faceDirection; normal = bend(-vViewPosition, normal, faceDirection); } else if (false) normal = normalize(normal + tbn');
     s.fragmentShader = s.fragmentShader.replace('#include <aomap_fragment>', 'if (!(cloth || (skinPart > 0.5 && vRest.y < 1.53))) {\n#include <aomap_fragment>\n}');
   }; }
   mat.customProgramCacheKey = () => 'player' + fine; return { mat, mood, heat, dye };
