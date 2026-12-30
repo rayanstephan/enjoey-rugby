@@ -9,6 +9,7 @@ import { LampShadows } from './lamp-shadows.js';
 import { Film } from './film.js';
 import { CometShow } from './comet.js';
 import { MarsShow } from './mars.js';
+import { PowerShow } from './powers.js';
 import { PAL, SWIM, makeBeach } from './beach.js';
 
 import { BALL } from '../sim/movement.js';
@@ -26,7 +27,7 @@ const _fly = { type: 'tackled', t: 0, dur: 9, big: true, fall: true, lock: true 
 const _c1 = new T.Vector3(), _c2 = new T.Vector3(), _L = { at: new T.Vector3(), n: new T.Vector3() }, _R = { at: new T.Vector3(), n: new T.Vector3() };
 export class MatchView {
   constructor(renderer, { match, lineups, kits, teams, quality, real = null }) {
-    this.r = renderer; this.m = match; this.quality = quality; this.kits = kits;
+    this.r = renderer; this.m = match; this.quality = quality; this.kits = kits; this.lineups = lineups;
     this.film = quality === 'low' ? null : new Film(renderer); // the television picture (film.js); never on a low-quality device
     if (this.film && match.rules === 'arcade') this.film.mat.uniforms.vivid.value = 1; // arcade colours are brighter, as on television
     const s = (this.scene = new T.Scene()), P = match.pitch, rain = match.weather === 'rain';
@@ -69,6 +70,7 @@ export class MatchView {
     // Replay: the last REC simulation steps as drawn, written in place by record(); markers hidden while it runs.
     const NP = match.players.length; this.rc = { i: 0, n: 0 }; this.frames = Array.from({ length: REC }, () => ({ v: new Float64Array(NP * 15), b: new Float64Array(7), ph: '', own: -1, act: new Array(NP).fill(null), buf: Array.from({ length: NP }, () => ({})) }));
     this.comet = match.ridiculous ? new CometShow(this) : null; this.mars = this.comet ? new MarsShow(this, this.comet) : null; // Ridiculous Mode
+    this.powers = this.comet ? new PowerShow(this, (info, kit, i) => { const mesh = (real?.make ?? makePlayerMesh)(info, kit, { detail: 512, lite: true }); return { mesh, anim: new (real?.Player ?? Animator)(mesh, (i * 0.37) % 1) }; }) : null;
     this.replaying = false; this.rp = null; this.snap = false; this.marks = [...this.rings, this.tri, this.drop, this.dot, this.line, this.arrow, this.mark];
   }
 
@@ -107,6 +109,8 @@ export class MatchView {
     for (const e of ev) {
       const at = this.m.players[e.on ?? e.p];
       if (e.type === 'splash') { for (let i = 0; i < 26; i++) { const a = Math.random() * 6.3, s = Math.random() * 1.6; this.fx.emit(e.x + Math.cos(a) * 0.2, -0.1, e.z + Math.sin(a) * 0.2, Math.cos(a) * s, 2.5 + Math.random() * 3, Math.sin(a) * s, 0.6 + Math.random() * 0.3, 0.16, 0.5, '#ffffff', 0.7, 0.2, -9, 0.6); } continue; }
+      if (e.type === 'quake') { this.powers?.quake(e, this.comet.hole); cheer(0.8); continue; }
+      if (e.type === 'bonk' && at) { this.fx.dust(at.x, at.z, 6); jolt(0.12); continue; }
       if (e.type === 'impact') { this.comet?.hit(e); cheer(1); continue; }
       if (e.type === 'try') { cheer(1); jolt(0.22); this.party = this.m.rules === 'arcade' ? 3 : 0; this.colors = [this.kits[e.team].shirt, this.kits[e.team].shirt2, '#ffd23c', '#ffffff']; }
       else if (e.type === 'goal') { if (e.good) cheer(e.kind === 'field' ? 1 : 0.8); }
@@ -126,7 +130,7 @@ export class MatchView {
     if (this.replaying) return this.drawReplay(dt);
     const m = this.m, b = m.ball, P = m.pitch, jump = m.cut !== this.cut || this.snap; this.cut = m.cut; this.snap = false;
     const pb = this.prevBall, leap = jump || Math.abs(b.x - pb.x) + Math.abs(b.z - pb.z) > 4, bx = leap ? b.x : lerp(pb.x, b.x, a), by = leap ? b.y : lerp(pb.y, b.y, a), bz = leap ? b.z : lerp(pb.z, b.z, a);
-    this.moveCamera(dt, bx, by, bz, jump); this.comet?.shot(dt, bx, by, bz); this.mars?.shot(dt); if (this.free) this.free.place(this); // freecam.js, while paused
+    { const o = b.boom && m.players[b.boom.by]; if (o) this.moveCamera(dt, lerp(bx, o.x, 0.7), 1, lerp(bz, o.z, 0.7), jump); else this.moveCamera(dt, bx, by, bz, jump); } this.comet?.shot(dt, bx, by, bz); this.mars?.shot(dt); if (this.free) this.free.place(this); // freecam.js, while paused
     this.turnOf = ((this.turnOf ?? 0) + 1) % 3;
     this.cam.updateMatrixWorld(); this.frustum.setFromProjectionMatrix(_M.multiplyMatrices(this.cam.projectionMatrix, this.cam.matrixWorldInverse));
 
@@ -162,7 +166,7 @@ export class MatchView {
     this.joy = lerp(this.joy, m.phase === 'score' ? 1 : m.phase === 'goalkick' ? 0.2 : Math.abs(b.x) > P.length * 0.3 && m.phase === 'play' ? 0.3 : 0.12, Math.min(1, dt * 0.8));
     if (this.hit && (this.hit.age += dt) > 2) this.hit = null;
     this.stadium.near.visible = !!this.free || !!this.comet?.above || !!this.mars?.above || this.kicking || (this.look === 'behind' && this.up2()[0] !== 0); this.stadium.update(dt, this.joy, this.hit);
-    this.comet?.update(dt); if (this.mars) { this.mars.update(dt); this.mars.stunned((i) => m.players[i].ko); } this.fx.update(dt); this.rain?.update(dt, this.kicking ? this.cam.position.x : this.focus.x, this.kicking ? this.cam.position.z : this.focus.z + 8);
+    this.comet?.update(dt); if (this.mars) { this.powers.update(dt); this.mars.update(dt); this.mars.stunned((i) => m.players[i].ko); } this.fx.update(dt); this.rain?.update(dt, this.kicking ? this.cam.position.x : this.focus.x, this.kicking ? this.cam.position.z : this.focus.z + 8);
     this.show(dt, jump); this.tape?.record(dt, jump);
   }
   // The player next to a free camera gets the detailed model.
@@ -278,6 +282,7 @@ export class MatchView {
     } else {
       const air = by > REST + 0.12 || b.vy > 0.3, kick = b.kick || m.phase === 'goalkick';
       if (dt > 0 && speed < 0.05 && Math.abs(b.sx) + Math.abs(b.sz) > 1) B.spin(b.sx, 0, b.sz, dt); // heeled back in a ruck or scrum
+      else if (dt > 0 && b.boom) { const q = b.boom.t * 24; B.aim(_d.set(Math.cos(q), 0.12, Math.sin(q)), 0, 1); }
       else if (dt > 0 && b.spiral && air) B.fly('spiral', b.vx, b.vy, b.vz, dt);
       else if (dt > 0) { const f = Math.hypot(b.vx, b.vz); if (f > 0.15) this.course.set(b.vx / f, 0, b.vz / f); const ph = b.phi ?? 0; B.aim(_d.copy(this.course).multiplyScalar(Math.cos(ph)).setY(Math.sin(ph)), 0, jump ? 1 : ease(26, dt)); } // end over end, as the match turns it
       if (kick && air && by > 1.5 && dt > 0) this.fx.trail(bx, by, bz);
@@ -392,6 +397,6 @@ export class MatchView {
     this.light(k.x + ux * 9, k.z + uz * 9);
   }
 
-  dispose() { this.mars?.dispose(); this.comet?.dispose(); this.players.forEach((p) => p.mesh.dispose()); this.ball.dispose(); this.fx.dispose(); this.rain?.dispose(); this.lamps?.dispose(); this.film?.dispose(); this.stadium.dispose(); this.env.dispose(); this.sun.shadow.dispose?.(); this.scene.clear(); }
+  dispose() { this.powers?.dispose(); this.mars?.dispose(); this.comet?.dispose(); this.players.forEach((p) => p.mesh.dispose()); this.ball.dispose(); this.fx.dispose(); this.rain?.dispose(); this.lamps?.dispose(); this.film?.dispose(); this.stadium.dispose(); this.env.dispose(); this.sun.shadow.dispose?.(); this.scene.clear(); }
 }
 const _q0 = new T.Quaternion(), _p = new T.Vector3(), _d = new T.Vector3(), _M = new T.Matrix4(), _s = {}, _aim = { ux: 1, uz: 0, x: 0, z: 0, d: 0 }, _ra = {};

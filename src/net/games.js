@@ -16,7 +16,7 @@ const LET_GO = 30, GONE = 180; // ticks without a word before a player's stick i
 // --- controls as four bytes a tick
 const SIZE = 4;
 export const pack = (i) => [Math.round(Math.max(-1, Math.min(1, i.x)) * 100) + 100, Math.round(Math.max(-1, Math.min(1, i.z)) * 100) + 100, BUTTONS.reduce((n, k, b) => n | (i[k] ? 1 << b : 0), 0), i.play | 0];
-export const unpack = (a, at = 0) => { const o = emptyInput(); o.x = Math.max(-1, Math.min(1, (a[at] - 100) / 100)); o.z = Math.max(-1, Math.min(1, (a[at + 1] - 100) / 100)); BUTTONS.forEach((k, b) => { o[k] = !!(a[at + 2] & (1 << b)); }); o.play = a[at + 3] <= 5 ? a[at + 3] : 0; return o; };
+export const unpack = (a, at = 0) => { const o = emptyInput(); o.x = Math.max(-1, Math.min(1, (a[at] - 100) / 100)); o.z = Math.max(-1, Math.min(1, (a[at + 1] - 100) / 100)); BUTTONS.forEach((k, b) => { o[k] = !!(a[at + 2] & (1 << b)); }); o.play = a[at + 3] <= 13 ? a[at + 3] : 0; return o; };
 const merge = (a, b) => { const o = { ...b }; for (const k of BUTTONS) o[k] = a[k] || b[k]; o.play = a.play || b.play; return o; };
 // Screens treat the first controller as "you": the same for whoever takes a kick at goal.
 const kickOf = (m, me) => { const g = m.goalKick; if (!g) return g; const c = m.controllers[g.ctrl]; return Object.defineProperty({ ...g, ctrl: !c ? -1 : c.name === me ? 0 : 1 }, 'on', { get: () => seen.on, set: (v) => { seen.on = v; } }); };

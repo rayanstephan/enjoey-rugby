@@ -4,6 +4,7 @@ import { dirOf, fit, pickReceiver, ready, room } from './kicks.js';
 import { orderBall, startTackle } from './actions.js';
 import { offload } from './ruck.js';
 import { attackers, makePlan, spreadLine } from './ai.js';
+import { KIND, use } from './powers.js';
 
 // What one person's device sends each tick. Directions are pitch directions: +x is screen right,
 // +z is towards the camera. This small object is also all that online play needs to send.
@@ -139,7 +140,8 @@ export function readController(m, c, inp) {
   if (!p || !['play', 'set', 'ruck', 'scrum'].includes(m.phase)) { c.charge = -1; c.passHold = -1; return; }
   const err = HELP[m.difficulty].err, d = dirOf(m, c.team), has = b.owner === p.i && m.phase !== 'ruck';
   const kickOrder = (kind, power) => ({ type: 'kick', kind, power, ax: aim?.x ?? 0, az: aim?.z ?? 0, err });
-  if (inp.play > 0 && was.play !== inp.play) attackers(m) === c.team || (m.phase === 'set' && m.restart.team === c.team) ? callPlay(m, c, PLAYS[inp.play]) : callDefence(m, c, DEFENCES[inp.play]);
+  if (inp.play > 10) { if (was.play !== inp.play) use(m, p, KIND[inp.play]); }
+  else if (inp.play > 0 && was.play !== inp.play) attackers(m) === c.team || (m.phase === 'set' && m.restart.team === c.team) ? callPlay(m, c, PLAYS[inp.play]) : callDefence(m, c, DEFENCES[inp.play]);
 
   // Kick-offs and drop-outs: aim, hold for power, let go.
   if (m.phase === 'set') {

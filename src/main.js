@@ -39,7 +39,7 @@ class App {
     this.quality = small ? 'low' : 'high'; this.maxRatio = Math.min(devicePixelRatio || 1, small ? 2 : 1.75); this.ratio = Math.min(this.maxRatio, 1.5);
     this.realReady = import('./star/players.js').then(async (p) => { await p.ready(); let simple = false; try { simple = localStorage.getItem('enjoey.simple') === '1'; } catch { /* storage is off */ } this.real = simple ? null : p; }).catch((e) => { console.warn('The realistic players did not load', e); this.real = null; });
     this.room = new Showroom(r); this.input = new Input($('touch')); this.input.onPause = () => this.pause();
-    this.hud = new Hud($('hud'), () => this.pause(), () => this.nextLook()); this.hud.sideNames = () => this.view?.sideNames() ?? ['Far side', 'Near side']; this.talk = new Commentary((c) => this.hud.caption(c), this.sound);
+    this.hud = new Hud($('hud'), () => this.pause(), () => this.nextLook()); this.hud.onPower = (id) => { this.input.tPlay = id; }; this.hud.sideNames = () => this.view?.sideNames() ?? ['Far side', 'Near side']; this.talk = new Commentary((c) => this.hud.caption(c), this.sound);
     this.mode = 'menu'; this.acc = 0; this.slow = 0; this.frames = 0; this.time = 0;
     addEventListener('resize', () => this.resize()); addEventListener('orientationchange', () => setTimeout(() => this.resize(), 250));
     for (const t of ['pointerup', 'keydown', 'touchend']) addEventListener(t, () => this.sound.unlock(), { capture: true, passive: true });

@@ -4,6 +4,7 @@ import { clamp, dist, hyp, rnd, segDist, wrap } from './util.js';
 import { dirOf, doKick, doPass, fit, nearestOpp, other, release, rulesOf } from './kicks.js';
 import { levelOf, setDefence } from './ai.js';
 import { joinTackle, wrapUp } from './ruck.js';
+import { runStomp } from './powers.js';
 import { MARS, nearLine, runSlam, shove, startSlam, toMars } from './mars.js';
 import { call, endSet, forwardPass, groundBall, knockOn, metres, newSet, penalty, sixAgain, whistleKnock } from './rules.js';
 import { takeBuffer } from './control.js';
@@ -82,6 +83,7 @@ export function runAction(m, p) {
     }
   }
   if (a.type === 'slam') return runSlam(m, p, a);
+  if (a.type === 'stomp') runStomp(m, p, a);
   if (a.type === 'tackle' || a.type === 'dive' || a.type === 'hit') {
     if (!a.made) {
       const late = a.t > (a.type === 'dive' ? 0.42 : 0.24), f = late ? 0.9 : 0.97;
@@ -118,7 +120,7 @@ function contest(m, p, a) {
   const c = m.players[m.ball.owner];
   if (a.tried || m.phase !== 'play' || !c || c.team === p.team || a.t < 0.03 || a.t > (a.type === 'dive' ? 0.5 : 0.3)) return;
   const at = { x: p.x + Math.sin(p.face) * 0.35, z: p.z + Math.cos(p.face) * 0.35 };
-  if (c.act?.type === 'slam') return; // over their heads
+  if (c.act?.type === 'slam' || c.act?.type === 'stomp') return; // over their heads
   const mars = m.ridiculous && a.type === 'hit' && human(m, p); // Ridiculous Mode: a person's Big hit
   if (dist(at, c) > (mars ? MARS.reach : 0) + { tackle: 0.85, dive: 1.12, hit: 0.88 }[a.type] + (human(m, p) ? HELP[m.difficulty].reach : 0) + sized(c.size).reach + sized(p.size).reach) return;
   a.tried = true;

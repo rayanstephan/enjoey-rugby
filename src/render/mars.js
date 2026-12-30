@@ -3,6 +3,7 @@
 // Everything about the trip is worked out from m.mars.t, so a replay and a friend's screen show the same.
 import * as T from '../../vendor/three.js';
 import { SLAM, marsAt } from '../sim/mars.js';
+import { POWERS } from '../sim/powers.js';
 import { HOME } from './globe.js';
 
 const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ss = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, R = (a) => (Math.random() - 0.5) * 2 * a, { PI, sin, cos, pow, exp, abs } = Math;
@@ -127,6 +128,7 @@ export class MarsShow {
   carry(i, a, g, x, z, face, size) {
     if (a?.type === 'mars' && this.body.on === i) { const b = this.body; this.v.players[i].mesh.bones.hips.getWorldPosition(V); g.worldToLocal(V); if (!(V.length() < 3 * size)) V.set(0, 0.92 * size, 0); g.quaternion.copy(b.q); g.position.copy(V.negate().applyQuaternion(b.q)).add(b.p); /* his middle is where the trip says */ return (this.limp ??= { type: 'tackled', dur: 9, big: true, fall: true, lock: true }), (this.limp.t = b.pose), this.limp; }
     if (a?.type === 'slam') { const f = this.lift(a.t), c = 0.95 * size; Q.setFromAxisAngle(UP, face); g.quaternion.copy(Q).multiply(Q2.setFromAxisAngle(X, f.turn)); g.position.copy(V.set(0, -c, 0).applyQuaternion(g.quaternion)); g.position.x += x; g.position.y += f.y + c; g.position.z += z; if (f.u > 0) this.blaze(P.copy(g.position).addScaledVector(UP, 0.1), V.set(0, -1, 0), 1 - 0.75 * ss(0.4, 0.9, f.u), 0.62 * size); return null; }
+    if (a?.type === 'stomp') { const S = POWERS.stomp, u = clamp((a.t - S.up) / (S.land - S.up), 0, 1); g.position.y = 4 * S.high * u * (1 - u) * (1 + 0.25 * u); return null; }
     if (a?.type === 'ground' && a.slam && a.t < 0.12) g.position.y = 1.15 * clamp(1 - a.t / 0.1, 0, 1);
     return undefined;
   }

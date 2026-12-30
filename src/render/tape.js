@@ -21,7 +21,7 @@ export class Tape {
     this.v = view; this.keep = view.quality === 'low' ? 20 : 30; // seconds
     this.frames = []; this.marks = []; this.now = 0; this.playing = this.running = false; this.speed = 1; this.t = 0;
     this.names = Object.keys(view.players[0].mesh.bones); this.each = 14 + this.names.length * 4; this.size = HEAD + this.each * view.players.length;
-    this.bones = view.players.map((p) => this.names.map((n) => p.mesh.bones[n]));
+    this.known = new WeakMap(); this.bones = (mesh) => { let l = this.known.get(mesh); if (!l) this.known.set(mesh, (l = this.names.map((n) => mesh.bones[n]))); return l; }; // a clone (powers.js) has a body of its own
   }
   get start() { return this.frames[0]?.t ?? 0; }
   get end() { return this.frames.at(-1)?.t ?? 0; }
@@ -39,7 +39,7 @@ export class Tape {
     v.players.forEach((p, i) => {
       let k = HEAD + i * this.each; const g = p.mesh.group, G = p.mesh.grasp; d[k++] = m.players[i].bin > 0 && !m.players[i].ko ? 0 : m.players[i].ko ? 2 : 1; g.position.toArray(d, k); d[k + 3] = g.rotation.y; p.mesh.bones.hips.position.toArray(d, k + 4); k += 7;
       d[k++] = G?.L.x ?? 0; d[k++] = G?.L.y ?? 0; d[k++] = G?.R.x ?? 0; d[k++] = G?.R.y ?? 0; d[k++] = g.rotation.x; d[k++] = g.rotation.z;
-      for (const B of this.bones[i]) { B.quaternion.toArray(d, k); k += 4; }
+      for (const B of this.bones(p.mesh)) { B.quaternion.toArray(d, k); k += 4; }
     });
     this.frames.push({ t: this.now, d, cut: !last || this.cut, joy: v.joy, sky: m.ball.comet?.t, mars: m.mars && { ...m.mars }, near: v.stadium.near.visible, hit: v.hit && { ...v.hit } }); this.cut = false;
   }
@@ -70,7 +70,7 @@ export class Tape {
       const w = mid(G.position, k, 1.5), d = b[k + 3] - a[k + 3]; G.rotation.y = a[k + 3] + Math.atan2(Math.sin(d), Math.cos(d)) * w; mid(p.mesh.bones.hips.position, k + 4, 9); k += 7;
       if (a[k + 4] || a[k + 5] || b[k + 4] || b[k + 5]) { _q.setFromEuler(_e.set(b[k + 4], b[k - 4], b[k + 5])); G.rotation.set(a[k + 4], a[k - 4], a[k + 5]); G.quaternion.slerp(_q, w); } // turning over in the air
       if (H) { H.L.x = lerp(a[k], b[k], w); H.L.y = lerp(a[k + 1], b[k + 1], w); H.R.x = lerp(a[k + 2], b[k + 2], w); H.R.y = lerp(a[k + 3], b[k + 3], w); } k += 6;
-      for (const B of this.bones[i]) { turn(B.quaternion, a, b, k, w); k += 4; }
+      for (const B of this.bones(p.mesh)) { turn(B.quaternion, a, b, k, w); k += 4; }
     });
     v.comet?.again(f.sky === undefined ? -1 : f.sky + (g.sky > f.sky ? (g.sky - f.sky) * u : 0)); v.mars?.again(f.mars && { ...f.mars, t: g.mars ? lerp(f.mars.t, g.mars.t, u) : f.mars.t }); v.mars?.stunned((i) => a[HEAD + i * this.each] === 2); v.lamps?.update(v.players); for (const m of v.marks) m.visible = false;
     const c = v.cam; v.stadium.near.visible = !!v.free || f.near;

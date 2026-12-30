@@ -13,7 +13,7 @@ const P2 = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'r
 const PLAY2 = { Digit6: 1, Digit7: 2, Digit8: 3, Digit9: 4, Digit0: 5 };
 const ALL = { ...KEYS, ...P1, ...P2, ...PLAY1, ...PLAY2 };
 const PADS = [[12, 1], [14, 2], [15, 3], [13, 4], [11, 5]]; // game controller: d-pad up, left, right, down, and right stick press = plays 1 to 5
-const ONE = { ...PLAY1, Digit6: 6, Digit7: 7, Digit8: 8 }; // on his own at the keyboard, one person has all eight
+const ONE = { ...PLAY1, Digit6: 6, Digit7: 7, Digit8: 8, Digit9: 11, Digit0: 12, Minus: 13 }; // on his own at the keyboard, one person has all eight
 const CHIPS = { attack: ['Hit-up', 'To the top', 'To the bottom', 'Inside', 'Out back', 'Block', 'Go wide', 'Dart'], defence: ['Slide', 'Rush up', 'Umbrella', 'Drop back'] }, ASK = { attack: 'Your next play', defence: 'How your team defends' };
 const blank = () => ({ ...emptyInput(), play: 0 });
 const BUTTONS = ['pass', 'bomb', 'kick', 'step', 'drop'], PADDLES = [...BUTTONS, 'sprint'];

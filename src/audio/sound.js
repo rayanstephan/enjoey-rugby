@@ -106,6 +106,11 @@ export class Sound {
       case 'marspart': if (e.part === 1) this.whoosh(260, 2900, 1.05, 0.6); else if (e.part === 2) this.whoosh(90, 260, 1.9, 0.3); else if (e.part === 3) setTimeout(() => { this.play('boom', { v: 0.8, rate: 0.7 }); this.thump(1, 40, 1); }, 320); else if (e.part === 4) this.whoosh(120, 900, 1.5, 0.35); else this.whoosh(2800, 160, 0.85, 0.75); break;
       case 'marsback': this.play('boom', { v: 1 }); this.thump(1, 46, 0.9); this.hiss(0.6, 300, 1.1); this.roar(); this.party(3, 0.8); break;
       case 'slam': this.wild = true; this.whoosh(240, 2400, 0.9, 0.55); this.hiss(0.4, 500, 0.6); break;
+      case 'boomerang': for (let i = 0; i < 5; i++) setTimeout(() => this.whoosh(i % 2 ? 900 : 420, i % 2 ? 420 : 900, 0.45, 0.35), i * 480); break;
+      case 'bonk': this.thump(0.7, 160, 0.1); this.hiss(0.2, 900, 0.08); break;
+      case 'clones': for (let i = 0; i < 9; i++) setTimeout(() => { this.thump(0.3, e.on ? 240 + i * 30 : 480 - i * 30, 0.06); this.hiss(0.12, 2200, 0.07); }, i * 60); if (e.on) this.cheer(0.9); break;
+      case 'stomp': this.whoosh(300, 1300, 0.6, 0.35); break;
+      case 'quake': this.play('boom', { v: 1, rate: 0.8 }); this.thump(1, 38, 1.2); this.hiss(0.5, 240, 1.3); this.ooh(1); break;
       case 'splash': this.hiss(0.5, 700, 0.5); this.hiss(0.25, 2400, 0.35); this.thump(0.4, 90, 0.16); break;
       case 'lock': this.play('kicks', { v: 0.22, rate: 1.5, len: 0.12 }); break;
       case 'post': this.ping(); this.ooh(0.5); break;

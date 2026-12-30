@@ -210,3 +210,10 @@ input.code, .sharelink { min-width: 0; font: 800 26px/1 ui-monospace, Menlo, Con
 
 /* The Beach Drill: no name and energy bars, a larger strength bar */
 #hud.beach .who strong, #hud.beach .stam, #hud.beach .turbo, #hud.beach .lookbtn { display: none !important; } #hud.beach .power { height: 14px; border-radius: 8px; } #hud.beach .hint { top: 96px; bottom: auto; }
+
+/* The powers of Ridiculous Mode: a column above the stick (src/ui/hud.js, src/sim/powers.js) */
+.powers { position: absolute; left: max(12px, env(safe-area-inset-left)); bottom: calc(max(12px, env(safe-area-inset-bottom)) + 166px); display: none; flex-direction: column-reverse; gap: 6px; } .powers.on { display: flex; }
+.power1 { pointer-events: auto; touch-action: none; width: 56px; height: 56px; min-height: 0; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; font-size: 11px; line-height: 1.05; color: #fff; opacity: .5; box-shadow: none; background: radial-gradient(circle, var(--c) 0 60%, transparent 61%), conic-gradient(rgba(255, 255, 255, .25) calc(var(--left, 0) * 360deg), #fff 0); } .power1[hidden] { display: none; } .power1 b { white-space: nowrap; }
+.power1.ready { opacity: 1; } .power1.lit { opacity: 1; box-shadow: 0 0 14px 4px #ffd23c; } .power1:active { transform: scale(.92); } .power1.boomerang { --c: #0d8f8a; font-size: 8.5px; letter-spacing: -.35px; } .power1.stomp { --c: #a3541a; } .power1.clones { --c: #7a48d6; }
+body.comet .powers { display: none; }
+@media (max-height: 480px) { .powers { flex-direction: row; } }

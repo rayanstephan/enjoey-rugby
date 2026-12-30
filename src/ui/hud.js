@@ -1,7 +1,7 @@
 import { h, wipe } from './dom.js';
 import { badge, lum } from './badge.js';
 import { teamName } from '../data/teams.js';
-import { clockMinute, CHARGE_TIME, lapOf } from '../sim/index.js';
+import { POWERS, can, clockMinute, CHARGE_TIME, lapOf } from '../sim/index.js';
 import { drillOf } from '../data/drills.js';
 
 // Why a decision was given, in words a child can follow. Anything not listed is shown as it comes.
@@ -18,8 +18,9 @@ export class Hud {
     this.kick = { what: h('strong'), far: h('span'), wind: h('b'), zone: h('u'), fill: h('i'), tip: h('small'), step: h('em') }; const K = this.kick; this.kickBox = h('div.kickpanel', h('div.kicktop', K.what, K.far, K.wind), K.step, K.way = h('div.meter.way', K.lane = h('u'), K.mark = h('i')), K.meter = h('div.meter.pow', K.zone, K.fill), K.tip);
     this.who = h('div.who', this.name, h('div.stam', this.stam), this.turboBar, this.power);
     this.name2 = h('strong'); this.who2 = h('div.who2', this.name2); this.two = humans > 1; this.who2.classList.toggle('on', this.two);
+    this.pw = [[11, 'boomerang', 'Boomerang'], [13, 'stomp', 'Stomp'], [12, 'clones', 'Clones']].map(([id, kind, name]) => { const b = h('button.power1.' + kind, { 'aria-label': kind, onpointerdown: (ev) => { ev.preventDefault(); this.onPower?.(id); } }, h('b', name)); return { kind, b }; }); this.powers = h('div.powers', this.pw.map((x) => x.b));
     this.replayTag = h('div.replaytag', 'REPLAY'); this.bkCheck = h('span'); this.bkCall = h('span'); this.bkVerdict = h('strong.verdict'); this.bunkerBox = h('div.bunker', h('b', 'THE BUNKER'), this.bkCheck, this.bkCall, this.bkVerdict);
-    wipe(this.el, h('div.top', h('div.toprow', h('div.board', this.sides[0], this.score, this.sides[1], this.clock), this.count), this.cap), h('button.pausebtn', { onclick: this.onPause, 'aria-label': 'Pause' }, h('i'), h('i')), h('button.lookbtn', { onclick: () => this.onLook?.(), 'aria-label': 'Change the camera view' }, 'View'), this.who, this.who2, this.banner, this.flash, this.kickBox, this.bunkerBox, this.replayTag, this.hint);
+    wipe(this.el, h('div.top', h('div.toprow', h('div.board', this.sides[0], this.score, this.sides[1], this.clock), this.count), this.cap), h('button.pausebtn', { onclick: this.onPause, 'aria-label': 'Pause' }, h('i'), h('i')), h('button.lookbtn', { onclick: () => this.onLook?.(), 'aria-label': 'Change the camera view' }, 'View'), this.powers, this.who, this.who2, this.banner, this.flash, this.kickBox, this.bunkerBox, this.replayTag, this.hint);
     this.drillName = h('strong'); this.drillRound = h('span'); this.dots = h('div.dots'); this.drillBox = h('div.drillbox', this.drillName, this.drillRound, this.dots); this.dr = []; this.dotKey = '';
     this.toprow = this.el.querySelector('.toprow'); this.toprow?.append(this.drillBox); // a drill shows its round and dots where the tackle count sits
     this.teams = teams; this.last = {}; this.capT = this.bigT = this.flashT = this.flashAge = 0; this.queue = []; this.el.classList.add('show');
@@ -43,6 +44,9 @@ export class Hud {
         case 'try': { const as = e.assist >= 0 ? this.infoOf(e.assist) : null; this.big(3.4, badge(this.teams[e.team], 74), h('div', h('b', 'TRY!'), h('strong', p ? `${p.n}  ${p.name}` : teamName(this.teams[e.team])), as && h('small', `Set up by ${as.name}`))); break; }
         case 'goal': { const k = { conversion: 'Conversion', penalty: 'Penalty goal', field: 'Field goal' }[e.kind] ?? 'Goal'; if (e.good) this.call(`${k}!`, `${p?.name ?? ''}  +${e.pts}`, e.team, 'good', 2.2); else this.call(`${k} missed`, e.why || p?.name, e.team, 'bad', 1.8); break; }
         case 'comet': this.call('Comet bomb!', 'Once round the world', e.team, 'hot', 2.2); break;
+        case 'boomerang': this.call('Boomerang!', p?.name, e.team, 'hot', 1.6); break;
+        case 'clones': if (e.on) this.call('Clone army!', 'Everyone is Joey', e.team, 'hot', 2); break;
+        case 'quake': this.call('Earthquake!', e.n ? `${e.n} knocked over` : '', e.team, 'hot', 1.8); break;
         case 'mars': this.queue = []; this.flashT = 0; this.call('Big hit!', `${this.infoOf(e.on)?.name.split(' ').at(-1) ?? ''} is off to Mars`, e.team, 'hot', 2.4); break;
         case 'marsback': this.queue = []; this.flashT = 0; this.call('Knocked out!', `${this.infoOf(e.p)?.name.split(' ').at(-1) ?? ''} is back from Mars`, m.players[e.by].team, 'hot', 2.4); break;
         case 'slam': this.call('Slam it down!', p?.name, e.team, 'hot', 1.5); break;
@@ -118,11 +122,12 @@ export class Hud {
     this.put('cm', !!m.ball.comet || !!m.mars || (m.ridiculous && (m.phase === 'score' || m.players.some((q) => q.act?.type === 'slam'))), (v) => document.body.classList.toggle('comet', v)); this.put('sp', (!!m.ball.comet && lapOf(m.ball.comet.t) >= 0) || !!m.mars, (v) => document.body.classList.toggle('space', v)); this.bunker(m);
     const c = m.controllers[0], p = c && m.players[c.player];
     if (p) {
-      const q = this.infoOf(c.player); this.put('n', `${q.n}  ${q.name}`, (v) => { this.name.textContent = v; });
+      const q = this.infoOf(c.player); this.put('n', m.power.clones === c.team ? `${q.n}  Joey` : `${q.n}  ${q.name}`, (v) => { this.name.textContent = v; });
       this.put('st', Math.round(p.stamina * 25), (v) => { this.stam.style.width = v * 4 + '%'; this.stam.classList.toggle('low', v < 7); });
       this.put('ta', m.rules === 'arcade', (v) => this.turboBar.classList.toggle('on', v)); this.put('tb', Math.round((p.turbo ?? 0) * 25), (v) => { this.turbo.style.width = v * 4 + '%'; });
       const ch = c.charge >= 0 ? Math.min(1, c.charge / CHARGE_TIME) : 0; this.put('p', Math.round(ch * 50), (v) => { this.power.classList.toggle('on', v > 0); this.power.firstChild.style.width = v * 2 + '%'; this.power.classList.toggle('hot', v > 43); });
     }
+    { const on = m.ridiculous && ['play', 'ruck', 'set', 'scrum'].includes(m.phase) && !m.mars && !m.ball.comet; this.put('pwo', !!on, (v) => this.powers.classList.toggle('on', v)); if (on && p) for (const { kind, b } of this.pw) { const left = m.power.wait[c.team][kind] / POWERS[kind].wait, lit = m.power.clones === c.team && kind === 'clones'; this.put('pw' + kind, can(m, p, kind) + '|' + Math.round(left * 40) + '|' + lit, () => { b.classList.toggle('ready', can(m, p, kind)); b.classList.toggle('lit', lit); b.style.setProperty('--left', left); }); if (kind === 'stomp') this.put('pws', m.players.some((q) => q.team === c.team && q.star && (q.size ?? 1) >= POWERS.stomp.size), (v) => { b.hidden = !v; }); } }
     let t = '';
     if (m.phase === 'set' && c && m.restart?.team === c.team) t = { kickoff: 'Kick-off: aim, hold Kick, let go', dropout: 'Drop-out: aim, hold Kick, let go' }[m.restart.type] ?? '';
     if (m.beach?.stage === 'aim' && (m.drill.round > 1 || m.beach.t > 1.9)) { const B = m.beach, f = m.players[m.drill.foe], a = Math.atan2(f.x, f.z) - B.yaw, w = Math.atan2(Math.sin(a), Math.cos(a)), side = Math.abs(w) < (innerWidth < innerHeight ? 0.24 : 0.5) ? '' : w < 0 ? 'right' : 'left', far = `${Math.round(Math.hypot(f.x, f.z))} m`; t = side === 'left' ? `◀ ${far}` : side ? `${far} ▶` : m.drill.round === 1 ? `${far}: aim, hold Kick, let go` : far; }
