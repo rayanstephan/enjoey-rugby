@@ -86,6 +86,9 @@ for (const c of D.clips) { let sum = 0; const v = (i) => hypot(D.R[(c.at + i) * 
 const LISTS = [[], [], [], []]; for (let f = 0; f < N; f += 2) LISTS[OK[f]].push(f);
 const LIST = { move: Int32Array.from(LISTS[1]), stand: Int32Array.from(LISTS[2]), ready: Int32Array.from(LISTS[3]) }, WHOLE = Object.fromEntries([...D.clips, ...EXTRA].filter((c) => !KIND[c.kind] && c.kind !== 'kick').map((c) => [c.kind, c])), KICKS = D.clips.filter((c) => c.kind === 'kick').map((c) => ({ ...c, v: hypot(D.R[(c.at + c.hit - 8) * 6 + 3], D.R[(c.at + c.hit - 8) * 6 + 4]) / 2000 }));
 export const LEGS = { ...A, leg: LEG }, LENGTH = Object.fromEntries(Object.entries(WHOLE).map(([k, c]) => [k, (c.n - 2) / FPS])); // seconds of each whole movement
+// How a step is fitted to the real speed. share: how much of it by stepping quicker, the rest by stepping longer; beat: slowest and quickest against
+// the recording; long: the longest step against the recording.
+const STEPS = { run: { share: 0.55, beat: [0.8, 1.4], long: 1.6 }, side: { share: 0.85, beat: [0.75, 2.1], long: 1.3 }, back: { share: 0.85, beat: [0.75, 2.1], long: 1.25 }, cut: { share: 0.3, beat: [0.7, 1.1], long: 1.7 } };
 const CALM = 0.08, STAY = 0.62, GAIT = 30; // a new moment must fit this much better than carrying on: movement keeps its rhythm instead of being chopped up
 
 const q1 = new Float32Array(J * 4), q2 = new Float32Array(J * 4), o1 = new Float32Array(6), o2 = new Float32Array(6), want = new Float32Array(NF);
@@ -119,8 +122,11 @@ export class Mover {
     const now = min(floor(this.f), N - 1), cl = D.R[now * 6 + 3] ** 2 + D.R[now * 6 + 4] ** 2, off = abs(slow(speed) - sqrt(cl) / 2000);
     if (was || end || this.wait <= 0 || (off > 1.1 && this.wait < 0.09)) this.search(dt, slow, speed, stand, was || end);
     this.sample(this.f, this.mir);
-    const cv = hypot(this.o[3], this.o[4]), R = cv > 0.5 && speed > 0.35 ? clamp(speed / cv, 0.55, 2) : 1, r = clamp(R ** 0.55, 0.8, 1.32), k = dt > 0 ? min(1, dt * 10) : 1, real = hypot(rx, rz);
-    this.rate += (r - this.rate) * k; this.stride += (clamp((cv > 0.5 && real > 0.35 ? real / cv : 1) / this.rate, 0.55, 1.55) - this.stride) * (dt > 0 ? min(1, dt * 24) : 1);
+    const cv = hypot(this.o[3], this.o[4]), R = cv > 0.5 && speed > 0.35 ? clamp(speed / cv, 0.55, 2) : 1, k = dt > 0 ? min(1, dt * 10) : 1, real = hypot(rx, rz); let r = clamp(R ** 0.55, 0.8, 1.32), most = 1.55;
+    // In a match (split) each way of moving has its own beat. Going backwards or sideways: quick short steps, so the legs turn over as fast as the
+    // ground really goes by and the steps are not stretched. A hard cut (dig): the beat holds while the boot is in the ground.
+    if (this.split) { const S = STEPS[this.dig ? 'cut' : speed < 0.7 ? 'run' : vz < -0.5 * speed ? 'back' : vz < 0.6 * speed ? 'side' : 'run']; r = clamp(R ** S.share, S.beat[0], S.beat[1]); most = S.long; }
+    this.rate += (r - this.rate) * k; this.stride += (clamp((cv > 0.5 && real > 0.35 ? real / cv : 1) / this.rate, 0.55, most) - this.stride) * (dt > 0 ? min(1, dt * 24) : 1);
     const st = cv > 0.7 && real > 0.7 ? clamp(wrap(atan2(rx, rz) - atan2(this.o[3], this.o[4])), -1, 1) : 0; this.steer += (st - this.steer) * min(1, dt * 8);
   }
   search(dt, slow, speed, stand, must) {
@@ -178,14 +184,14 @@ export class Blend {
 // Boots: a planted one stays on its spot, steps stretch to the real speed, and none goes under the grass.
 export class Feet {
   constructor(dims) { this.d = dims; this.x = this.z = this.yaw = 0; this.sh = [0, 0]; this.s = { L: { off: [0, 0], on: false, at: [0, 0], step: 1 }, R: { off: [0, 0], on: false, at: [0, 0], step: 1 } }; this.rest = 0; }
-  move(dt, side, forward, w) { this.yaw += w * dt; const s = sin(this.yaw), c = cos(this.yaw); this.x += (side * c + forward * s) * dt; this.z += (forward * c - side * s) * dt; }
+  move(dt, side, forward, w) { this.go = hypot(side, forward); this.yaw += w * dt; const s = sin(this.yaw), c = cos(this.yaw); this.x += (side * c + forward * s) * dt; this.z += (forward * c - side * s) * dt; }
   // q: all joints, h: hips. down: bits for the feet on the ground. k: longer steps by this much along (dx, dz).
   // tilt: [forward, to his left] in radians: the whole body leans over its boots, which stay where they were. sit: hips this much lower, knees bent.
   fix(dt, q, h, down, k, dx, dz, still = false, tilt = null, sit = 0) {
     const d = this.d, W = new Float32Array(16), t = new Float32Array(4), p = [0, 0, 0], sn = sin(this.yaw), cs = cos(this.yaw), { L, R } = this.s, e = 1 - exp(-dt * 8);
     // Standing with the boots left behind or too far ahead: bring them back under him, one small step at a time.
     this.rest = still ? this.rest + dt : 0;
-    if (this.rest > 0.12 && L.step >= 1 && R.step >= 1) { const a = hypot(L.off[0] + this.sh[0], L.off[1] + this.sh[1]), b = hypot(R.off[0] + this.sh[0], R.off[1] + this.sh[1]), S = a > b ? L : R; if (max(a, b) > 0.07) { S.step = 0; S.from = [...S.off]; } }
+    if (this.rest > 0.12 && L.step >= 1 && R.step >= 1) { const a = hypot(L.off[0] + this.sh[0], L.off[1] + this.sh[1]), b = hypot(R.off[0] + this.sh[0], R.off[1] + this.sh[1]), S = a > b ? L : R; if (max(a, b) > 0.07) { S.step = 0; S.quick = false; S.from = [...S.off]; } }
     // Rather than lean over boots that stayed behind, the whole body eases back over them.
     for (let i = 0; i < 2; i++) { const w = (L.on ? L.off[i] : 0) * (R.on ? 0.5 : 0.35) + (R.on ? R.off[i] : 0) * (L.on ? 0.5 : 0.35); this.sh[i] = clamp((this.sh[i] + w * e) * exp(-dt * (L.step < 1 || R.step < 1 ? 3 : still ? 0.25 : 4)), -0.22, 0.22); }
     h[0] += this.sh[0] * cs - this.sh[1] * sn; h[2] += this.sh[0] * sn + this.sh[1] * cs;
@@ -201,10 +207,15 @@ export class Feet {
       qmul(W, 0, q, 0, q, l); turn(p, W, 0, 0, -d.thigh, 0); const K = [H[0] + p[0], H[1] + p[1], H[2] + p[2]]; qmul(W, 4, W, 0, q, s); turn(p, W, 4, 0, -d.shin, 0); const E = [K[0] + p[0], K[1] + p[1], K[2] + p[2]]; qmul(W, 8, W, 4, q, f);
       const G = keep[S] ? [...keep[S].E] : [...E]; if (keep[S]) W.set(keep[S].F, 8); if (k !== 1) { const a = (G[0] - h[0]) * dx + (G[2] - h[2]) * dz; G[0] += a * (k - 1) * dx; G[2] += a * (k - 1) * dz; }
       const ball = turn([0, 0, 0], W, 8, 0, -d.ankle, 0.11), bx = G[0] + ball[0], bz = G[2] + ball[2], wx = this.x + bx * cs + bz * sn, wz = this.z + bz * cs - bx * sn;
-      let up = 0; if (m.step < 1) { m.step = min(1, m.step + dt / 0.3); const e = 1 - ss(0, 1, m.step); m.off = [m.from[0] * e, m.from[1] * e]; m.on = false; up = 0.07 * sin(PI * m.step); }
-      else if (down & bit) { if (!m.on) { m.on = true; m.at = [wx + m.off[0], wz + m.off[1]]; } let ox = m.at[0] - wx, oz = m.at[1] - wz; const far = hypot(ox, oz), lim = 0.26; if (far > lim) { ox *= lim / far; oz *= lim / far; m.at = [wx + ox, wz + oz]; } m.off = [ox, oz]; } else { m.on = false; const e = exp(-dt * 13); m.off[0] *= e; m.off[1] *= e; }
+      let up = 0; const pace = m.wx === undefined || dt <= 0 ? 0 : hypot(wx - m.wx, wz - m.wz) / dt; m.wx = wx; m.wz = wz;
+      // The recordings mark a boot as down only while it is quite still. In a match it is down too when it is low and hardly moving over the grass, until it lifts;
+      // and below a run one of the two always is.
+      const sole = this.sure ? G[1] + min(turn(p, W, 8, 0, -d.ankle, 0.15)[1], turn(p, W, 8, 0, -d.ankle, -0.06)[1]) : 0, there = (down & bit) !== 0 || (this.sure && (m.on ? sole < 0.045 && pace < 0.6 * this.go + 1.2 : sole < 0.03 && pace < 0.4 * this.go + 0.5 || (this.go < 4.2 && sole < 0.04 && !(S === 'L' ? R : L).on && (S === 'L' ? R : L).step >= 1)));
+      if (m.step < 1) { m.step = min(1, m.step + dt / (m.quick ? 0.17 : 0.3)); const e = 1 - ss(0, 1, m.step); m.off = [m.from[0] * e, m.from[1] * e]; m.on = false; up = 0.07 * sin(PI * m.step); }
+      else if (there) { if (!m.on) { m.on = true; m.at = [wx + m.off[0], wz + m.off[1]]; } let ox = m.at[0] - wx, oz = m.at[1] - wz; const far = hypot(ox, oz), lim = this.sure ? 0.3 : 0.26; if (far > lim && this.sure) { m.step = 0; m.quick = true; m.from = [ox, oz]; m.on = false; } /* too far behind: he picks it up and puts it down again */ else if (far > lim) { ox *= lim / far; oz *= lim / far; m.at = [wx + ox, wz + oz]; } m.off = [ox, oz]; } else { m.on = false; const e = exp(-dt * 13); m.off[0] *= e; m.off[1] *= e; }
       G[0] += m.off[0] * cs - m.off[1] * sn; G[2] += m.off[0] * sn + m.off[1] * cs;
-      const toe = turn(p, W, 8, 0, -d.ankle, 0.15)[1], heel = turn(p, W, 8, 0, -d.ankle, -0.06)[1], floor = -min(toe, heel); if (G[1] < floor) G[1] = floor; else if (down & bit) G[1] += (floor - G[1]) * 0.6; G[1] += up;
+      const toe = turn(p, W, 8, 0, -d.ankle, 0.15)[1], heel = turn(p, W, 8, 0, -d.ankle, -0.06)[1], floor = -min(toe, heel); if (G[1] < floor) G[1] = floor; else if (there) G[1] += (floor - G[1]) * (this.sure ? 0.8 : 0.6); G[1] += up;
+      if (this.sure) { const skim = !m.on && m.step >= 1 ? 0.035 * ss(0.8, 2.6, pace) : 0; m.air = (m.air ?? 0) + (skim - (m.air ?? 0)) * (1 - exp(-dt * 26)); if (G[1] < floor + m.air) G[1] = floor + m.air; } // a boot on its way clears the grass
       if (hypot(G[0] - E[0], G[1] - E[1], G[2] - E[2]) < 0.0015) continue;
       this.put(q, l, s, f, W, H, K, E, G);
     }

@@ -81,7 +81,9 @@ export const sized = (g = 1) => { if (g === 1) return LIFE; const b = (g - 1) / 
 export const GOAL = {
   // A person's kick is two bars. sweep: seconds for the direction marker to cross its bar once; charge: seconds for the
   // power to fill once. Both get quicker the further out the kick is (`far`: how much quicker from 40 m or more).
-  sweep: { easy: 1.5, medium: 1, hard: 0.78 }, charge: { easy: 1.2, medium: 0.95, hard: 0.75 }, far: 0.25, wait: 0.3,
+  // THE EASY KNOB: sweep.easy. From the touchline, a press 0.03 s out: 1.5 = 99% go over (how it was), 1.1 = about 94%, 0.9 = about 85%, 0.82 = about 80%.
+  // Medium is about 89% at 1.0, so anything under about 1.0 makes Easy harder than Medium.
+  sweep: { easy: 1.1, medium: 1, hard: 0.78 }, charge: { easy: 1.2, medium: 0.95, hard: 0.75 }, far: 0.25, wait: 0.3,
   edge: 0.45, // metres inside each post where the green on the direction bar stops
   spread: 0.32, runUp: 3.1, hit: 0.62, elev: 0.68, miss: 0.16,
   zone: { easy: [0.55, 0.83], medium: [0.6, 0.8], hard: [0.63, 0.76] },

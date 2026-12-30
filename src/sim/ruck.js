@@ -1,6 +1,6 @@
 // The tackle from contact to ground, the play-the-ball, and scrums.
 import { BALL_R, DT, TIMES, sized } from './constants.js';
-import { clamp, dist, hyp, lerp, rnd } from './util.js';
+import { clamp, dist, hyp, lerp, rnd, wrap } from './util.js';
 import { newBall } from './ball.js';
 import { dirOf, doPass, fit, other, pickReceiver, ready, rulesOf } from './kicks.js';
 import { levelOf, makePlan, placeTeams, setDefence } from './ai.js';
@@ -193,7 +193,7 @@ export function runRuck(m) {
     if (r.t > r.hold) { stage(r, 'up'); p.act = { type: 'getup', t: 0, dur: TIMES.getup, lock: true, ptb: true }; }
   } else if (r.stage === 'up') {
     p.vx = p.vz = 0; p.x = lerp(p.x, r.x, 0.2); p.z = lerp(p.z, r.z, 0.2);
-    p.face = Math.atan2(d, 0);
+    p.face = wrap(p.face + wrap(Math.atan2(d, 0) - p.face) * 0.14); // he comes round as he gets up
     if (r.t > TIMES.getup) { stage(r, 'heel'); startHeel(m, p, r, d); }
   } else if (r.stage === 'heel') {
     const f = clamp((r.t - 0.12) / (TIMES.heel - 0.12), 0, 1);

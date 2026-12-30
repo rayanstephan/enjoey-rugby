@@ -18,7 +18,7 @@ const REC = 360, ACT_KEYS = ['type', 't', 'dur', 'kind', 'side', 'hit', 'power',
 const copyAct = (a, d) => { for (const k of ACT_KEYS) d[k] = a[k]; return d; };
 
 // How far his knees give, 0 to 1: braking or planting for a cut, shuffling square to the play, about to hit or be hit.
-const low = (p, speed) => (p.plant > 0 || ((p.act?.type === 'tackled' || ((p.act?.type === 'tackle' || p.act?.type === 'hit') && p.act.made)) && p.act.t < 0.5) ? 1 : p.state === 'ShuffleBackpedal' ? 0.5 : p.state === 'TackleShoot' ? 0.75 : p.state === 'RetreatTenMetres' ? 0.25 : p.guard > 0 ? 0.45 : speed < (p.was ?? 0) - 0.12 && speed > 2 ? 0.6 : 0);
+const low = (p, speed) => (p.plant > 0 || (p.act?.type === 'step' && p.act.kind !== 'fend' && p.act.kind !== 'dummy') || ((p.act?.type === 'tackled' || ((p.act?.type === 'tackle' || p.act?.type === 'hit') && p.act.made)) && p.act.t < 0.5) ? 1 : p.state === 'ShuffleBackpedal' ? 0.5 : p.state === 'TackleShoot' ? 0.75 : p.state === 'RetreatTenMetres' ? 0.25 : p.guard > 0 ? 0.45 : speed < (p.was ?? 0) - 0.12 && speed > 2 ? 0.6 : 0);
 const _c1 = new T.Vector3(), _c2 = new T.Vector3(), _L = { at: new T.Vector3(), n: new T.Vector3() }, _R = { at: new T.Vector3(), n: new T.Vector3() };
 export class MatchView {
   constructor(renderer, { match, lineups, kits, teams, quality, real = null }) {
@@ -274,10 +274,10 @@ export class MatchView {
     // Changing hands. Taken: from where he met it to where he carries it, in his own frame, so it moves with him; after that it is locked to his grip.
     // Let go: the last of the way out of his hands on to its flight.
     if (this.carrier !== own) {
-      const far = B.position.distanceTo(_p); this.had = 0; if (jump || this.carrier === -2 || far > 2.2) this.had = 9; this.slip.subVectors(B.position, _p); this.slipQ.copy(own >= 0 ? _q0 : B.quaternion); this.carrier = own;
+      const far = B.position.distanceTo(_p); this.had = 0; if (jump || this.carrier === -2 || far > (this.online ? 14 : 2.2)) this.had = 9; this.long = far > 2.2 ? 0.22 : 0; /* online, the host may say somebody else has it: it goes over to him quickly, but is never gone in one picture */ this.slip.subVectors(B.position, _p); this.slipQ.copy(own >= 0 ? _q0 : B.quaternion); this.carrier = own;
       if (own >= 0) { const g = this.players[own].mesh.group; g.updateWorldMatrix(true, false); this.slip.transformDirection(_M.copy(g.matrixWorld).invert()).multiplyScalar(far); }
     }
-    this.had += dt; const T1 = own >= 0 ? BALL.catch : 0.1, u = clamp(this.had / T1, 0, 1), e = 1 - u * u * (3 - 2 * u); B.position.copy(_p);
+    this.had += dt; const T1 = Math.max(own >= 0 ? BALL.catch : 0.1, this.long ?? 0), u = clamp(this.had / T1, 0, 1), e = 1 - u * u * (3 - 2 * u); B.position.copy(_p);
     if (e > 0) { _c2.copy(this.slip).multiplyScalar(e); if (own >= 0) { const l = _c2.length(); if (l > 1e-5) _c2.transformDirection(this.players[own].mesh.group.matrixWorld).multiplyScalar(l); B.quaternion.slerp(this.slipQ, e); } B.position.add(_c2); }
     // The patch right under it: small and dark on the grass, wider and fainter the higher it is. That is how to judge a kick or a bounce, in every view.
     const hi = Math.max(0, B.position.y - lift), S = BALL.shadow; this.under.visible = own < 0 || hi > 1.6; this.under.position.set(B.position.x, 0.02, B.position.z); this.under.scale.setScalar(S.size + S.grow * Math.min(hi, S.gone)); this.under.material.opacity = own >= 0 ? 0.25 : S.dark * Math.max(0.12, 1 - hi / S.gone);
@@ -346,8 +346,8 @@ export class MatchView {
     const P = this.m.pitch, [ux, uz] = this.up2(), top = this.look === 'top', wide = this.w > this.h, n = P.n, f = jump || this.tight || this.was !== this.look + ux ? 1 : ease(4.2, dt); this.tight = false; this.was = this.look + ux; this.zoom += (near - this.zoom) * ease(2.2, dt); this.tilt = 0;
     const L = P.length / 2 + P.inGoal, W = P.width / 2; this.fogOf(top ? 400 : 130);
     if (top) {
-      const fov = wide ? 40 : 62, dist = wide ? (n > 9 ? 13 : 11.5) / Math.tan((fov * Math.PI) / 360) : (n > 9 ? 13 : 11.5) / Math.tan((fov * Math.PI) / 360) / this.cam.aspect, hh = dist * Math.tan((fov * Math.PI) / 360), hw = hh * this.cam.aspect, lx = Math.max(0, L + 3 - (ux ? hh : hw)), lz = Math.max(0, W + 3 - (ux ? hw : hh));
-      const gx = clamp(tx - ux * hh * 0.12, -lx, lx), gz = clamp(tz / 0.7, -lz, lz); this.lens(fov); this.focus.x += (gx - this.focus.x) * f; this.focus.z += (gz - this.focus.z) * f;
+      const fov = wide ? 40 : 62, dist = wide ? (n > 9 ? 10.6 : 9.8) / Math.tan((fov * Math.PI) / 360) : (n > 9 ? 10.6 : 9.8) / Math.tan((fov * Math.PI) / 360) / this.cam.aspect, hh = dist * Math.tan((fov * Math.PI) / 360), hw = hh * this.cam.aspect, lx = Math.max(0, L + 3 - (ux ? hh : hw)), lz = Math.max(0, W + 3 - (ux ? hw : hh));
+      const side = wide && this.h < 480 ? hw * 0.13 : 0, gx = clamp(tx - ux * hh * 0.12 + side, -lx, lx + side * 1.8) /* on a phone on its side the buttons cover the right: the play sits left of them */, gz = clamp(tz / 0.7, -lz, lz); this.lens(fov); this.focus.x += (gx - this.focus.x) * f; this.focus.z += (gz - this.focus.z) * f;
       const D = dist * this.zoom, lean = 0.3; // a breath off straight down, so players are more than heads
       this.cam.up.set(ux, 0, uz); this.cam.position.set(this.focus.x - ux * D * lean + sx * this.shake, D, this.focus.z - uz * D * lean + sy * this.shake); this.cam.lookAt(this.focus.x, 0, this.focus.z); this.cam.up.set(0, 1, 0); return this.light(this.focus.x, this.focus.z);
     }

@@ -99,7 +99,7 @@ class App {
   // A match with friends (net/play.js): the same screen and sounds, but this.game moves it on.
   beginOnline({ teams, lineups, kits, settings }) {
     this.view?.dispose(); this.match = this.game.match; const side = (this.mySide = this.friends.me?.side ?? 0); this.ctx = null; this.run = { ...settings, replays: false }; this.matchTeams = teams; this.lastAward = this.resultNote = null; this.lineups = lineups; this.nHumans = 1; this.replayIn = -1; this.lastPhase = '';
-    this.view = new MatchView(this.r, { match: this.match, lineups, kits, teams, quality: this.quality, real: this.real }); this.view.look = this.opts.look ?? 'behind'; this.view.mine = side; this.tune = -1;
+    this.view = new MatchView(this.r, { match: this.match, lineups, kits, teams, quality: this.quality, real: this.real }); this.view.look = this.opts.look ?? 'behind'; this.view.online = true; this.view.mine = side; this.tune = -1;
     this.hud.start(teams, kits, (i) => this.infoOf(i), 1); this.mode = 'match'; this.acc = 0; this.resize(); $('menu').className = ''; this.input.setActive(true); this.sound.whistle(1); this.talk.lineupHas = lineups.some((l) => l.some((p) => p.star)); this.talk.start(this.match, teams.map((t) => t.id));
   }
   turnHint() { if (innerHeight > innerWidth && this.input.usedTouch && !this.hinted) { this.hinted = true; const n = Object.assign(document.createElement('div'), { className: 'netwait turn', textContent: 'Turn your phone sideways to see the whole line' }); document.body.append(n); setTimeout(() => n.remove(), 4000); } }
