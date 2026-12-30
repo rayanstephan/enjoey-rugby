@@ -3,7 +3,7 @@ import * as T from '../../vendor/three.js';
 import { makePlayerMesh } from './body.js';
 import { Animator } from './anim.js';
 import { makeStadium, makeSky } from './stadium.js';
-import { makeBall, makeTee, BALL_LEN, TEE_H } from './ball.js';
+import { makeBall, makeTee, BALL_LEN, TEE_H, swell } from './ball.js';
 import { makeFx, makeRain } from './fx.js';
 import { LampShadows } from './lamp-shadows.js';
 import { Film } from './film.js';
@@ -197,7 +197,7 @@ export class MatchView {
       v.anim.update(dt * R.speed, _s); // the poses run at the replay's speed
     }
     this.contact(dt * R.speed, (i) => A.act[i]);
-    const size = this.kicking ? 1 : 1.18, B = this.ball, own = f < 0.5 ? A.own : N.own;
+    const own = f < 0.5 ? A.own : N.own, size = (this.kicking ? 1 : 1.18) * (own >= 0 ? swell(this.players[own].mesh.scale) : 1), B = this.ball;
     B.scale.setScalar(size);
     if (own >= 0) { const turn = this.players[own].anim.socket(_p, _d, B.lift() * size); B.aim(_d, turn, 1); B.position.copy(_p); } // in the hands, as live
     else { const q = f < 0.5 ? ba : bb; B.position.set(bx, by, bz); B.quaternion.set(q[3], q[4], q[5], q[6]); }
@@ -221,8 +221,8 @@ export class MatchView {
     for (let i = 0; i < PL.length; i++) {
       const v = PL[i], a = actOf(i); if (!v.mesh.group.visible) continue;
       if (a?.made && a.on >= 0 && PL[a.on]) {
-        const T_ = PL[a.on].mesh.bones, low = a.type === 'dive', c = (low ? T_.shinL : T_.spine).getWorldPosition(_c1); if (low) c.add(T_.shinR.getWorldPosition(_c2)).multiplyScalar(0.5);
-        const me = v.mesh.bones.chest.getWorldPosition(_c2), dx = c.x - me.x, dz = c.z - me.z, D = Math.hypot(dx, dz) || 1, ux = dx / D, uz = dz / D, r = low ? 0.13 : 0.19;
+        const T_ = PL[a.on].mesh.bones, big = PL[a.on].mesh.scale / v.mesh.scale, low = a.type === 'dive' || big > 1.45, c = (low ? T_.shinL : T_.spine).getWorldPosition(_c1); if (low) c.add(T_.shinR.getWorldPosition(_c2)).multiplyScalar(0.5);
+        const me = v.mesh.bones.chest.getWorldPosition(_c2), dx = c.x - me.x, dz = c.z - me.z, D = Math.hypot(dx, dz) || 1, ux = dx / D, uz = dz / D, r = (low ? 0.13 : 0.19) * clamp(big, 0.8, 1.8);
         v.anim.over = clamp(1.25 - D, 0, 1);
         for (const [P, s] of [[_L, 1], [_R, -1]]) { P.at.set(c.x + ux * 0.07 + uz * r * s, c.y + (low ? 0.05 : s * 0.06), c.z + uz * 0.07 - ux * r * s); P.n.set(-uz * s, 0, ux * s); }
         v.anim.clasp(dt, _L, _R, D < 1.15 && a.t < 1.7);
@@ -242,7 +242,7 @@ export class MatchView {
 
   // The ball: in somebody's hands, on a tee, spiralling from a pass, tumbling from a kick or rolling about.
   placeBall(dt, bx, by, bz, jump) {
-    const m = this.m, b = m.ball, B = this.ball, k = m.goalKick, speed = Math.hypot(b.vx, b.vy, b.vz), size = this.kicking ? 1 : 1.18; // a little large from afar, so the eye can follow it
+    const m = this.m, b = m.ball, B = this.ball, k = m.goalKick, speed = Math.hypot(b.vx, b.vy, b.vz), held = b.owner >= 0 ? swell(this.players[b.owner].mesh.scale) : 1, size = (this.kicking ? 1 : 1.18) * (this.grown = jump ? held : (this.grown ?? 1) + (held - (this.grown ?? 1)) * ease(12, dt)); // a little large from afar, so the eye can follow it
     B.scale.setScalar(size); const lift = B.lift() * size, tee = b.owner < 0 && ((m.phase === 'goalkick' && k && (k.stage === 'aim' || k.stage === 'run')) || (m.phase === 'set' && m.restart?.type === 'kickoff' && speed < 0.05));
     if (tee) { this.tee.visible = true; this.tee.position.set(bx, 0, bz); } else if (m.phase !== 'goalkick' && !(m.phase === 'play' && this.tee.visible && Math.abs(bx - this.tee.position.x) < 12)) this.tee.visible = false;
     if (b.owner >= 0) {

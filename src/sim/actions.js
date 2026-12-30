@@ -1,5 +1,5 @@
 // Things players do: passing, kicking, stepping, tackling, catching, grounding.
-import { DT, GOAL, HELP, SIZE } from './constants.js';
+import { DT, GOAL, HELP, sized } from './constants.js';
 import { clamp, dist, hyp, rnd, segDist, wrap } from './util.js';
 import { dirOf, doKick, doPass, fit, nearestOpp, other, release, rulesOf } from './kicks.js';
 import { levelOf, setDefence } from './ai.js';
@@ -115,7 +115,7 @@ function contest(m, p, a) {
   const c = m.players[m.ball.owner];
   if (a.tried || m.phase !== 'play' || !c || c.team === p.team || a.t < 0.03 || a.t > (a.type === 'dive' ? 0.5 : 0.3)) return;
   const at = { x: p.x + Math.sin(p.face) * 0.35, z: p.z + Math.cos(p.face) * 0.35 };
-  if (dist(at, c) > { tackle: 0.85, dive: 1.12, hit: 0.88 }[a.type] + (human(m, p) ? HELP[m.difficulty].reach : 0) + SIZE.reach[c.size ?? 0] + SIZE.reach[p.size ?? 0]) return;
+  if (dist(at, c) > { tackle: 0.85, dive: 1.12, hit: 0.88 }[a.type] + (human(m, p) ? HELP[m.difficulty].reach : 0) + sized(c.size).reach + sized(p.size).reach) return;
   a.tried = true;
   let again = false;
   if (!p.onside && rulesOf(m).offside) {
@@ -130,13 +130,13 @@ function contest(m, p, a) {
   let chance = { tackle: 0.92, dive: 0.86, hit: 0.72 }[a.type] + (p.r.tac - c.r.str * 0.5 - c.r.agi * 0.5) / 130 + (p.r.str - c.r.str) / 280 - Math.max(0, sp - 5.5) * (human(m, p) ? 0.004 : 0.02); // a person who gets to a fast runner has done the hard part
   chance += human(m, p) ? help.win : lv.win;
   if (human(m, c)) chance -= help.slip;
-  chance += SIZE.tackle[p.size ?? 0] - SIZE.hold[c.size ?? 0];
+  chance += sized(p.size).tackle - sized(c.size).hold;
   if (front < -0.3) chance -= a.type === 'hit' ? 0.25 : 0.05;
   chance -= (m.format - 7) * 0.005; // more tacklers about in the big game, so each is a little less sure
   if (m.broke) chance -= human(m, p) ? 0.03 : 0.14; // one on one in open field
   if (m.fire === c.team) chance -= 0.12;
   if (c.guard > 0) chance *= c.guardKind === 'fend' ? (a.type === 'dive' ? 0.85 : 0.5) : c.guardKind === 'dummy' ? 0.7 : 0.42;
-  if (rnd(m) > clamp(chance, SIZE.least[c.size ?? 0], 0.97)) {
+  if (rnd(m) > clamp(chance, sized(c.size).least, 0.97)) {
     const down = a.type !== 'tackle' || rnd(m) < 0.55;
     p.act = down ? { type: 'down', t: 0, dur: { tackle: 0.6, dive: 0.8, hit: 0.9 }[a.type], lock: true, fall: true } : { type: 'down', t: 0, dur: 0.35, lock: true, fall: false };
     m.stats[p.team].missed++; pst(m, p, 'missed'); pst(m, c, 'breaks');
@@ -219,7 +219,7 @@ export function meetBall(m, prev) {
     // Everyone under it has a go: hands, height, position and luck.
     let who = found[0][1], bs = -9;
     if (both) for (const [g, p] of found) {
-      const s = p.r.han / 75 + (p.height - 180) / 40 + (1.2 - g) * 0.9 + rnd(m) * 1.1 + (p.team !== k.team ? 0.25 : 0) + (human(m, p) ? 0.2 : 0);
+      const s = p.r.han / 75 + Math.min(1.2, (p.height - 180) / 40) + (1.2 - g) * 0.9 + rnd(m) * 1.1 + (p.team !== k.team ? 0.25 : 0) + (human(m, p) ? 0.2 : 0);
       if (s > bs) { bs = s; who = p; }
     }
     return tryCatch(m, who, high, both);

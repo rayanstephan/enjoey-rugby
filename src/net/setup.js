@@ -6,9 +6,9 @@ import { GAME } from './protocol.js';
 const from = (v, list, other) => (list.includes(v) ? v : other), whole = (v, a, b, other) => (Number.isInteger(v) && v >= a && v <= b ? v : other), colour = (v, other) => (/^#[0-9a-f]{6}$/i.test(v) ? v : other);
 export const cleanSettings = (s) => ({ game: GAME, format: from(s?.format, Object.keys(FORMATS).map(Number), 7), rules: from(s?.rules, ['arcade', 'full'], 'arcade'), half: from(s?.half, [60, 120, 240], 120), difficulty: from(s?.difficulty, Object.keys(DIFFICULTY), 'easy'), weather: from(s?.weather, ['fine', 'rain'], 'fine'), clubs: [0, 1].map((i) => String(s?.clubs?.[i] ?? '')) });
 // Joey plays for the side of whoever made the room, with that person's choices.
-export const packStar = (s, plays, level) => (plays ? { n: s.number, h: s.height, z: s.size ?? 0, f: s.foot, b: s.boots, c: s.cele, skin: s.look.skin, hair: s.look.hair, style: s.look.style, eyes: s.look.eyes, photo: s.look.photo !== false, lv: level } : null);
+export const packStar = (s, plays, level) => (plays ? { n: s.number, h: s.height, z: s.size ?? 100, f: s.foot, b: s.boots, c: s.cele, skin: s.look.skin, hair: s.look.hair, style: s.look.style, eyes: s.look.eyes, photo: s.look.photo !== false, lv: level } : null);
 export function unpackStar(me) {
-  const d = DEFAULT_STAR; return starPlayer({ name: 'Joey', number: whole(me.n, 1, 99, d.number), height: whole(me.h, 130, 200, d.height), size: whole(me.z, 0, 3, 0), foot: from(me.f, ['L', 'R'], 'R'), boots: colour(me.b, d.boots), cele: /^[a-z]{3,8}$/.test(me.c) ? me.c : d.cele,
+  const d = DEFAULT_STAR; return starPlayer({ name: 'Joey', number: whole(me.n, 1, 99, d.number), height: whole(me.h, 130, 200, d.height), size: whole(me.z, 60, 310, 100), foot: from(me.f, ['L', 'R'], 'R'), boots: colour(me.b, d.boots), cele: /^[a-z]{3,8}$/.test(me.c) ? me.c : d.cele,
     look: { ...d.look, skin: colour(me.skin, d.look.skin), hair: colour(me.hair, d.look.hair), eyes: colour(me.eyes, d.look.eyes), style: /^[a-z]{3,9}$/.test(me.style) ? me.style : d.look.style, photo: me.photo !== false } }, whole(me.lv, 1, 20, 1));
 }
 export const makeGo = (settings, host) => ({ ...cleanSettings(settings), seed: Math.floor(Math.random() * 2 ** 31), star: host.me ?? null, side: host.side });

@@ -196,3 +196,4 @@ input.code, .sharelink { min-width: 0; font: 800 26px/1 ui-monospace, Menlo, Con
 
 .playchip[hidden] { display: none; } .playchip.lit { background: var(--gold); color: #251b00; border-color: #fff; } .playbar { max-width: 400px; }
 @media (max-height: 480px) { .playbar { bottom: auto; top: 58px; right: calc(max(12px, env(safe-area-inset-right)) + 58px); } }
+.bigback { align-items: start; } .bigback .ends { grid-column: 2; display: flex; justify-content: space-between; margin-top: -4px; font-size: 12px; font-weight: 700; color: var(--dim); position: relative; } .bigback .ends span:nth-child(2) { position: absolute; left: 33.3%; transform: translateX(-50%); } .side .bigback .ends { grid-column: auto; }

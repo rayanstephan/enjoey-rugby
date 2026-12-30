@@ -9,6 +9,7 @@ import { Animator as Recorded } from './anim.js';
 import { Animator as Rugby } from '../render/anim.js';
 import { BONES } from '../render/body.js';
 import { Arms, HOLD, TUCK, hand, both } from './arms.js';
+import { swell } from '../render/ball.js';
 import { FIST, RELAXED } from './grip.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ss = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -151,7 +152,7 @@ export class Player extends Arms {
     // Hands. While the ball is on its way to boot or grass they let go of it.
     const w = this.grip * (1 - ss(0.02, 0.35, free)); if (w < 0.01) return;
     const at = free > 0 ? this.m.bones.chest.worldToLocal(this.t1.copy(pos)) : c, tucked = k.S;
-    const hug = (this.hug ??= { c: pos, a: dir, k: 1.18 }); hug.c = pos; hug.a = dir; const near = 1 - ss(0, 0.2, free);
+    const hug = (this.hug ??= { c: pos, a: dir, k: 1.18 * swell(this.m.scale) }); hug.c = pos; hug.a = dir; const near = 1 - ss(0, 0.2, free);
     for (const S of ['L', 'R']) {
       const x = S === 'L' ? 1 : -1, h = this.hold[S]; h.p.set(at.x + x * 0.135 * GRIP, at.y - 0.075, at.z - 0.045); h.f.set(-0.3 * x, 0.62, 0.72); h.n.set(-0.92 * x, 0.3, -0.25);
       let on = 0; if (S === tucked) { this.fingers(dt, S, this.reach(S, h, k.h, t, w, hug, near), w, 20); on = w; } else if (t < 0.98) { on = w * (1 - t); this.fingers(dt, S, this.reach(S, h, h, 0, on, hug, near), on, 20); }

@@ -88,7 +88,7 @@ test('a side defends with a fullback behind, wingers on the edges and two marker
 });
 test('the bigger the star, the harder he is to bring down', () => {
   const rate = (size) => { let n = 0, held = 0; for (let s = 1; s < 400; s++) { const m = newMatch({ seed: s, rules: 'arcade' }), c = m.players[5], p = m.players[20]; c.size = size; Object.assign(m, { phase: 'play', restart: null, broke: false }); Object.assign(c, { x: 0, z: 0, vx: 5 }); Object.assign(p, { x: 0.8, z: 0, onside: true, face: -Math.PI / 2 }); Object.assign(m.ball, { owner: c.i, held: true }); for (const q of m.players) if (q !== c && q !== p) q.x = q.team ? 45 : -45; startTackle(m, p, 'tackle'); for (let k = 0; k < 10; k++) { p.act && runAction(m, p); if (p.act?.tried || p.act?.type === 'down') break; } n++; if (m.tk) held++; } return held / n; };
-  const r = [0, 1, 2, 3].map(rate); for (let i = 1; i < 4; i++) assert.ok(r[i] < r[i - 1] - 0.05, r.map((v) => v.toFixed(2)).join(' ')); assert.ok(r[3] > 0.15);
+  const r = [0.6, 1, 1.3, 1.6, 3.1].map(rate); for (let i = 1; i < 5; i++) assert.ok(r[i] < r[i - 1] - 0.04, r.map((v) => v.toFixed(2)).join(' ')); assert.ok(r[4] > 0.01);
 });
 test('carried into touch', () => {
   const { m, c, P } = open({ x: 10, z: 30 });

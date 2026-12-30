@@ -1,4 +1,4 @@
-import { DT, RUN } from './constants.js';
+import { DT, RUN, sized } from './constants.js';
 import { clamp, hyp, lerp, wrap } from './util.js';
 
 // Each player's own numbers for the season screens: index i in m.playerStats.
@@ -13,7 +13,7 @@ export function newPlayer(i, team, slot, info) {
     i, team, slot, pos: slot.pos, role: slot.role,
     id: info.id, star: !!info.star, cele: info.cele || '', // cele: celebration style chosen in My player
     r: info.ratings,                 // { pac, str, tac, han, pas, kic, agi } 25..97
-    height: info.height ?? 184, size: info.size ?? 0, left: info.foot === 'L',
+    height: info.height ?? 184, size: info.size ?? 1, left: info.foot === 'L',
     x: 0, z: 0, y: 0, vx: 0, vz: 0,
     face: 0,                         // heading: 0 looks along +z, PI/2 along +x
     lean: 0, stride: 0,              // for animation
@@ -87,10 +87,11 @@ export function separate(players) {
     if (a.bin > 0 || CLOSE[a.act?.type]) continue;
     for (let j = i + 1; j < players.length; j++) {
       const b = players[j], dx = b.x - a.x;
-      if (dx > 0.6 || dx < -0.6 || b.bin > 0 || CLOSE[b.act?.type]) continue;
+      const R = a.size === 1 && b.size === 1 ? 0.6 : 0.3 * (sized(a.size).wide + sized(b.size).wide);
+      if (dx > R || dx < -R || b.bin > 0 || CLOSE[b.act?.type]) continue;
       const dz = b.z - a.z, d2 = dx * dx + dz * dz;
-      if (d2 > 0.36 || d2 < 1e-9) continue;
-      const d = Math.sqrt(d2), push = (0.6 - d) * 0.5, ma = a.r.str + 45 * (a.size ?? 0), mb = b.r.str + 45 * (b.size ?? 0), wa = mb / (ma + mb), ux = dx / d, uz = dz / d;
+      if (d2 > R * R || d2 < 1e-9) continue;
+      const d = Math.sqrt(d2), push = (R - d) * 0.5, ma = a.r.str + sized(a.size).mass, mb = b.r.str + sized(b.size).mass, wa = mb / (ma + mb), ux = dx / d, uz = dz / d;
       a.x -= ux * push * 2 * wa; a.z -= uz * push * 2 * wa;
       b.x += ux * push * 2 * (1 - wa); b.z += uz * push * 2 * (1 - wa);
     }

@@ -86,9 +86,11 @@ export const TEAMMATE = { easy: { ...mate, win: 0.07, tackle: 6.5 }, medium: { .
 // reach, chase: how much further a person's tackler reaches (m), and how far he is steered on to the runner's line while the stick points his way.
 export const HELP = { easy: { win: 0.24, slip: 0.05, err: 0.45, grab: 9, wait: 1.1, reach: 0.5, chase: 0.6, hunt: 1.1 }, medium: { win: 0.08, slip: 0.04, err: 0.7, grab: 6, wait: 1.9, reach: 0.35, chase: 0.45, hunt: 1.06 }, hard: { win: 0, slip: 0, err: 0.95, grab: 3, wait: 2.6, reach: 0.22, chase: 0.3, hunt: 1.03 } };
 
-// A star made bigger (0 normal to 3 giant): taken off a tackler's chance, the least chance that is left, how far he drives on in the tackle,
-// how often he shakes off a man who has nobody helping him, and what he gains when he tackles.
-export const SIZE = { hold: [0, 0.16, 0.32, 0.48], least: [0.08, 0.07, 0.06, 0.05], drive: [0, 0.5, 1.1, 1.8], shake: [0, 0.12, 0.35, 0.6], tackle: [0, 0.05, 0.1, 0.16], reach: [0, 0.1, 0.22, 0.36] };
+// A star of another size (1 is life size, 0.6 to 3.1). hold: taken off a tackler's chance; least: the chance that is always left; drive: how far
+// he goes on in the tackle; shake: how often he gets out of one, and from how many (men) tacklers; tackle, reach: his own tackling; mass: in a shove.
+const LIFE = { hold: 0, least: 0.08, drive: 0, shake: 0, men: 1, tackle: 0, reach: 0, mass: 0, wide: 1 };
+export const sized = (g = 1) => { if (g === 1) return LIFE; const b = (g - 1) / 0.55; if (b < 0) return { ...LIFE, hold: 0.12 * b, tackle: 0.12 * b, reach: 0.12 * b, mass: 25 * b, wide: Math.max(0.7, g) };
+  return { hold: 0.82 * (1 - Math.exp(-0.88 * b)), least: Math.max(0.025, 0.08 - 0.03 * b), drive: Math.min(4, 1.8 * b), shake: 1 - Math.exp(-0.92 * b), men: Math.max(1, Math.round(b * 0.8)), tackle: Math.min(0.32, 0.16 * b), reach: 0.36 * b, mass: 130 * b, wide: Math.min(2.2, g) }; };
 
 // The power meter: `need` is where the kick starts to clear the bar, `sweet` where it starts to be over-hit.
 // Goal kicks. aim -1..1 turns the kick by up to `spread` either side of the middle of the posts.

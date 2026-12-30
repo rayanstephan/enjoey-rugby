@@ -5,11 +5,11 @@ import * as T from '../../vendor/three.js';
 import { makePlayerMesh as makeSimple } from './body.js';
 import { Animator as SimpleAnimator } from './anim.js';
 import { makeSky, picture } from './stadium.js';
-import { makeBall } from './ball.js';
+import { makeBall, swell } from './ball.js';
 import { Film } from './film.js';
 
 const { sin, cos, max, min, exp, tan, PI } = Math, CALM = matchMedia('(prefers-reduced-motion: reduce)');
-const loadStar = () => Promise.all([import('../star/body.js'), import('../star/anim.js'), import('../star/skills.js'), import('../star/look.js'), import('../star/looks.js'), import('../star/players.js'), import('../star/fine.js')]).then(async ([body, anim, skills, look, looks, players, fine]) => { await look.faceReady; return { make: body.makePlayerMesh, Animator: anim.Animator, Skills: skills.Skills, starLook: players.starLook, BULK: players.BULK, looks, touches: fine.touches }; });
+const loadStar = () => Promise.all([import('../star/body.js'), import('../star/anim.js'), import('../star/skills.js'), import('../star/look.js'), import('../star/looks.js'), import('../star/players.js'), import('../star/fine.js')]).then(async ([body, anim, skills, look, looks, players, fine]) => { await look.faceReady; return { make: body.makePlayerMesh, Animator: anim.Animator, Skills: skills.Skills, starLook: players.starLook, bulk: players.bulk, looks, touches: fine.touches }; });
 
 export class Showroom {
   constructor(renderer) {
@@ -44,13 +44,13 @@ export class Showroom {
         diffuseColor = vec4(g, smoothstep(far + 6.5, far + 1.0, vFar));`).replace('#include <opaque_fragment>', `outgoingLight *= 0.52 * smoothstep(9.0, 0.4, length(vP)) + 0.42; // lit all over, a little more around him
         #include <opaque_fragment>`);
     };
-    const floor = new T.Mesh(new T.PlaneGeometry(46, 46).rotateX(-PI / 2), turf); floor.receiveShadow = true; this.scene.add(floor);
+    const floor = new T.Mesh(new T.PlaneGeometry(130, 130).rotateX(-PI / 2), turf); floor.receiveShadow = true; this.scene.add(floor);
   }
   show(info, kit) {
     this.want = [info, kit]; if (this.star === null) return; // still on its way
     const S = this.star, t = this.skills?.t ?? 4.3; this.mesh?.dispose(); this.mesh = null; this.skills = null; this.h = info.height / 180;
     if (S) {
-      const look = { ...S.starLook(info.look), bulk: S.BULK[info.size ?? 0] };
+      const look = { ...S.starLook(info.look), bulk: S.bulk(info.size) };
       const id = (this.job = {}); S.looks.hairReady(look).then(() => { if (this.job !== id) return; this.mesh = S.make({ ...info, look }, kit, { detail: 2048, fine: true }); this.scene.add(this.mesh.group); this.anim = new S.Animator(this.mesh, 0.2); this.skills = new S.Skills(this.mesh, this.anim); this.skills.t = t; }).catch((e) => { console.warn(e); this.star = false; this.show(info, kit); });
     } else { this.mesh = makeSimple(info, kit, { detail: 1024 }); this.scene.add(this.mesh.group); this.anim = new SimpleAnimator(this.mesh, 0.2); this.anim.arm = this.anim.tuck = 1; }
   }
@@ -60,7 +60,7 @@ export class Showroom {
     const wide = this.cam.aspect > 1, still = !this.play || CALM.matches, k = this.skills; dt = min(dt, 0.05);
     this.turn += (this.spin - this.turn) * min(1, dt * 7); this.closeNow += ((this.play ? 0 : this.close) - this.closeNow) * min(1, dt * 4);
     if (k) {
-      k.face = this.play ? 0 : this.turn + 0.25; k.update(dt, still); this.ball.visible = k.seen; this.ball.position.copy(k.ball); this.ball.quaternion.copy(k.turn); if (k.seen) this.star.touches(this.mesh, this.ball);
+      k.face = this.play ? 0 : this.turn + 0.25; k.update(dt, still); this.ball.visible = k.seen; this.ball.scale.setScalar(swell(this.mesh.scale)); this.ball.position.copy(k.ball); this.ball.quaternion.copy(k.turn); if (k.seen) this.star.touches(this.mesh, this.ball);
       this.path.value.x += k.go.x; this.path.value.y += k.go.z; this.slide += k.go.x;
     } else if (this.mesh) { this.anim.update(dt, { speed: 0, forward: 0, side: 0, lean: 0, idle: true, carrying: true, tuck: 1 }); this.mesh.group.rotation.y = this.turn + 0.25; }
     const h = this.h ?? 1; let a = 0, d, y, rise;

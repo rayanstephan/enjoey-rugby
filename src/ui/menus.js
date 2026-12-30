@@ -4,7 +4,7 @@ import { badge } from './badge.js';
 import { playerFace } from './playercard.js';
 export { cards } from './playercard.js';
 import { loadIndex, loadLeague, SKINS, teamName } from '../data/teams.js';
-import { DEFAULT_STAR, SIZES } from '../data/joey.js';
+import { DEFAULT_STAR, sizeName, slideAt, slideTo } from '../data/joey.js';
 import { FORMATIONS } from '../sim/index.js';
 import { levelNow } from '../data/progress.js';
 import { liveComp } from '../data/comp.js';
@@ -36,6 +36,9 @@ export function home(app, el, still) {
 }
 
 const STYLE = { arcade: 'Turbo, big hits, no penalties. Two tries in a row and you catch fire.', full: 'Real rugby league: knock-ons, offside, scrums, sin bin, golden point.' };
+const range = (label, min, max, val, unit, set) => { const out = h('output', unit(val)); return h('div.field', h('label', label, ' ', out), h('input', { type: 'range', min, max, value: val, 'aria-label': label, oninput: (e) => { out.textContent = unit(+e.target.value); set(+e.target.value); } })); };
+// Big Back Mode: Joey from Mini through Normal to giant.
+const bigBack = (app) => { const f = range('Big Back Mode', -10, 20, slideAt(app.star.size ?? 100), (v) => sizeName(slideTo(v)), (v) => app.setStar({ size: slideTo(v) })); f.classList.add('bigback'); f.append(h('div.ends', h('span', 'Mini'), h('span', 'Normal'), h('span', 'Giant'))); return f; };
 export function setup(app, el) {
   const o = app.opts, [mine, theirs] = app.teams, about = h('p.note.about', { role: 'status' }, STYLE[o.rules]);
   const card = (t, label, i) => h('button.team', { onclick: () => app.go('teams', i) }, h('small', label), badge(t, 68), h('strong', teamName(t)), h('span.change', 'Change'));
@@ -45,7 +48,7 @@ export function setup(app, el) {
     h('div.choices', seg('Style', [['arcade', 'Arcade'], ['full', 'Full rules']], o.rules, (v) => { app.set({ rules: v, format: v === 'full' ? 13 : 7 }); about.textContent = STYLE[v]; sides.redraw(app.opts.format); }), about,
       seg('Difficulty', [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']], o.difficulty, (v) => app.set({ difficulty: v })),
       sides,
-      o.star !== false && seg('Big Back Mode', SIZES.map((t, i) => [i, t]), app.star.size ?? 0, (v) => app.setStar({ size: v })),
+      o.star !== false && bigBack(app),
       seg('Match length', [[60, '2 min'], [120, '4 min'], [240, '8 min']], o.half, (v) => app.set({ half: v })),
       seg('Weather', [['fine', 'Fine'], ['rain', 'Rain']], o.weather, (v) => app.set({ weather: v })),
       seg('Replays', [[true, 'On'], [false, 'Off']], o.replays !== false, (v) => app.set({ replays: v }))),
@@ -106,12 +109,11 @@ export function lineup(app, el) {
 export function star(app, el) {
   const s = app.star, upd = (o, look) => app.setStar(o, look);
   const swatch = (label, list, cur, set) => { const row = h('div.swatches', { role: 'group', 'aria-label': label }); const draw = (v) => wipe(row, list.map(([c, n]) => h('button' + (c === v ? '.on' : ''), { style: { background: c }, 'aria-label': n, 'aria-pressed': String(c === v), onclick: () => { set(c); draw(c); } }))); draw(cur); return h('div.field', h('label', label), row); };
-  const range = (label, min, max, val, unit, set) => { const out = h('output', unit(val)); return h('div.field', h('label', label, ' ', out), h('input', { type: 'range', min, max, value: val, 'aria-label': label, oninput: (e) => { out.textContent = unit(+e.target.value); set(+e.target.value); } })); };
   const skins = [...new Set([...SKINS.slice(0, 3), DEFAULT_STAR.look.skin, ...SKINS.slice(3)])].map((c, i) => [c, `Skin tone ${i + 1}`]);
   const body = h('div.scroll'), fill = () => { const s = app.star, drawn = !s.look.photo; wipe(body,
     range('Shirt number', 1, 99, s.number, String, (v) => upd({ number: v })),
     range('Height', 130, 200, s.height, (v) => (v / 100).toFixed(2) + ' m', (v) => upd({ height: v })),
-    seg('Big Back Mode', SIZES.map((t, i) => [i, t]), s.size ?? 0, (v) => upd({ size: v })), h('p.note', 'Big Back Mode makes Joey bigger and harder to tackle. As a Giant he shakes off a tackler who is on his own.'),
+    bigBack(app), h('p.note', 'The bigger Joey is, the harder he is to tackle: a giant shakes tacklers off. A mini Joey is quick but easy to hold.'),
     seg('Face', [[true, 'Photo'], [false, 'Drawn']], s.look.photo, (v) => { upd({}, { photo: v }); fill(); }),
     drawn && swatch('Skin', skins, s.look.skin, (v) => upd({}, { skin: v })),
     seg('Hair', [['fringe', 'Fringe'], ['curlytop', 'Curly top'], ['curly', 'Curly'], ['short', 'Short'], ['fade', 'Fade'], ['buzz', 'Buzz'], ['afro', 'Afro'], ['long', 'Long'], ['bun', 'Bun'], ['braids', 'Braids'], ['bald', 'None']], s.look.style, (v) => upd({}, { style: v })),
