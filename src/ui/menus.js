@@ -149,7 +149,7 @@ export function help(app, el, to = 'home') {
       row('Big hit', 'I or V', 'Big hit', 'Can shake the ball loose. In Full rules it can cost a penalty'), row('Switch player', 'J or Z', 'Switch', 'Picks someone near the ball'), row('Defence', '1 to 4', 'Chips above the pads', '1 slide, 2 rush up, 3 umbrella, 4 drop back. The same key again: the team decides')),
     table('Kicking at goal',
       row('Aim', 'Left and right', 'Left thumb', 'Aim a little into the wind'), row('Kick', 'Hold K, X or Space', 'Hold Kick', 'Let go in the green')),
-    h('p.note', 'Over the try line every button is Touch down. Kick at goal: aim until the arrow turns green, press Kick, then press it again when the bar is in the green. At a kick-off or drop-out, aim, hold Kick and let go. Escape pauses. A game controller works too: A pass, B or X kick, Y bomb, LB step, RB sprint, LT field goal.'),
+    h('p.note', 'Over the try line every button is Touch down. Kick at goal: aim until the arrow turns green, press Kick, then press it again when the bar is in the green. At a kick-off or drop-out, aim, hold Kick and let go. Escape pauses. In the pause menu, Replay shows the last half minute again: drag the bar, slow it down, and press Free camera to fly anywhere, or to follow the ball or Joey. A game controller works too: A pass, B or X kick, Y bomb, LB step, RB sprint, LT field goal.'),
     h('h3', 'How rugby league works'),
     h('ul.rules', ['Your side gets six tackles to score. After the last one, the other side gets the ball.', 'You can only pass sideways or backwards. To go forward, run or kick.', 'Put the ball down over the other side’s line for a try: 4 points.',
       'After a try, kick it between the posts for 2 more. That is the conversion.', 'A penalty near the posts is a kick at goal: 2 points.', 'A field goal is a drop kick through the posts in the middle of play: 1 point.', 'On the fifth tackle, most sides kick the ball away.'].map((t) => h('li', t))),
@@ -171,7 +171,7 @@ export function credits(app, el) {
 }
 
 export function pause(app, el) {
-  wipe(el, h('div.panel.slim', h('h2', 'Paused'), h('button.big', { onclick: () => app.resume() }, 'Carry on'), h('button.mid', { onclick: () => app.go('help', 'pause') }, 'Controls'), h('button.mid', { onclick: () => { app.toggleSound(); app.go('pause'); } }, app.sound.on ? 'Sound on' : 'Sound off'), h('button.mid', { onclick: () => { app.toggleVoice(); app.go('pause'); } }, app.talk.on ? 'Voice on' : 'Voice off'), h('button.mid', { onclick: () => app.quit() }, 'Leave match')));
+  wipe(el, h('div.panel.slim', h('h2', 'Paused'), h('button.big', { onclick: () => app.resume() }, 'Carry on'), app.view?.tape?.length > 1 && h('button.mid', { onclick: () => app.go('replay') }, 'Replay'), app.view?.tape && !app.match.drill && h('button.mid', { onclick: () => app.go('camera') }, 'Free camera'), h('button.mid', { onclick: () => app.go('help', 'pause') }, 'Controls'), h('button.mid', { onclick: () => { app.toggleSound(); app.go('pause'); } }, app.sound.on ? 'Sound on' : 'Sound off'), h('button.mid', { onclick: () => { app.toggleVoice(); app.go('pause'); } }, app.talk.on ? 'Voice on' : 'Voice off'), h('button.mid', { onclick: () => app.quit() }, 'Leave match')));
 }
 
 export function result(app, el) {
@@ -191,5 +191,5 @@ export function result(app, el) {
     h('div.sum', h('div.goals', points(0), points(1)), h('table.stats', h('tbody', line('Tries', (s) => s.tries), line('Goals', (s) => `${s.goals}/${s.goalAttempts}`), line('Field goals', (s) => s.fieldGoals), line('Possession', [pc + '%', 100 - pc + '%']),
       line('Run metres', (s) => Math.round(s.metres)), line('Line breaks', (s) => s.breaks), line('Tackles', (s) => s.tackles), line('Missed tackles', (s) => s.missed), line('Errors', (s) => s.errors),
       m.rules === 'full' && line('Penalties conceded', (s) => s.penalties), line('Completed sets', (s) => `${s.completed}/${s.sets}`))))),
-    h('div.row.end', app.ctx?.next ? h('button.big', { onclick: () => app.ctx.next() }, 'Continue') : [h('button.mid', { onclick: () => app.go('setup') }, 'Change teams'), h('button.big', { onclick: () => app.play() }, 'Play again')])));
+    h('div.row.end', app.view?.tape?.length > 1 && h('button.mid', { onclick: () => app.go('replay', 'result') }, 'Replay'), app.ctx?.next ? h('button.big', { onclick: () => app.ctx.next() }, 'Continue') : [h('button.mid', { onclick: () => app.go('setup') }, 'Change teams'), h('button.big', { onclick: () => app.play() }, 'Play again')])));
 }

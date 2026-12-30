@@ -5,6 +5,7 @@ import { createMatch, step, dirOf, DT, FORMATIONS, PLAYS, DEFENCES } from './sim
 import { findTeam, pickKits, pickLineup } from './data/teams.js';
 import { faceReady, loadStar, saveStar, starPlayer } from './data/joey.js';
 import { MatchView } from './render/view.js';
+import { Tape } from './render/tape.js';
 import { Showroom } from './render/showroom.js';
 import { Input, stopZoom } from './input/input.js';
 import { Sound } from './audio/sound.js';
@@ -14,11 +15,13 @@ import { withFriends } from './net/play.js';
 import { GuestGame } from './net/games.js';
 import { Hud } from './ui/hud.js';
 import * as screens from './ui/menus.js';
+import { camera } from './ui/freecam.js';
+import { replay } from './ui/replay.js';
 import { compScreens } from './ui/comps.js';
 import { extraScreens } from './ui/extras.js';
 import { awardMatch, levelNow } from './data/progress.js';
 
-const SCREENS = { ...screens, ...onlineScreens, ...compScreens, ...extraScreens }; // every screen app.go(name) can open
+const SCREENS = { ...screens, camera, replay, ...onlineScreens, ...compScreens, ...extraScreens }; // every screen app.go(name) can open
 
 const $ = (id) => document.getElementById(id);
 const SAVE = 'enjoey.match.v1';
@@ -88,7 +91,8 @@ class App {
     const humans = o.players === 'vs' ? [{ team: 0 }, { team: 1 }] : o.players === 'coop' ? [{ team: side }, { team: side }] : [{ team: side }]; this.nHumans = humans.length; this.replayIn = -1; this.lastPhase = '';
     this.match = createMatch({ format: o.format, rules: o.rules, weather: o.weather, difficulty: o.difficulty, half: o.half, seed: (Math.random() * 2 ** 31) | 0, humans,
       lineups: this.lineups.map((l) => l.map((p) => ({ id: p.id, ratings: p.ratings, height: p.height, size: p.size, foot: p.foot, star: p.star, pos: p.pos, role: p.role, cele: p.cele }))), ...(o.extra ?? {}) });
-    this.view = new MatchView(this.r, { match: this.match, lineups: this.lineups, kits, teams, quality: this.quality, real: this.real });
+    this.view = new MatchView(this.r, { match: this.match, lineups: this.lineups, kits, teams, quality: this.quality, real: this.real }); this.view.tape = new Tape(this.view); // the last half minute, for the replay screen
+   
     this.hud.start(teams, kits, (i) => this.infoOf(i), this.nHumans); this.mode = 'match'; this.acc = 0; this.resize();
     $('menu').className = ''; this.input.setActive(true); document.activeElement?.blur(); this.sound.whistle(1); this.talk.lineupHas = this.lineups.some((l) => l.some((p) => p.star)); if (!this.match.drill) this.talk.start(this.match, this.matchTeams.map((t) => t.id)); this.view.look = this.opts.look ?? 'behind'; this.view.mine = side; this.tune = -1;
   }
@@ -104,7 +108,7 @@ class App {
     this.mode = 'paused'; this.input.setActive(false); this.sound.quiet(); this.talk.quiet(); this.tune = -1; this.sound.music(0.2); this.go('pause'); }
   resume() { this.screen = ''; this.mode = 'match'; $('menu').className = ''; this.input.setActive(true); this.prev = performance.now(); }
   endMatch() {
-    this.mode = 'result'; this.sound.music(0.42); this.input.setActive(false); this.hud.hide(); const m = this.match;
+    this.mode = 'result'; if (this.view?.tape) this.view.tape.over = true; this.sound.music(0.42); this.input.setActive(false); this.hud.hide(); const m = this.match;
     try { this.lastAward = this.ctx?.kind === 'drill' ? null : awardMatch(this, m); } catch (e) { console.error(e); } // Joey's XP and badges (a drill pays its own XP)
     if (this.lastAward) { this.freshStar(); if (this.lastAward.levelUp) this.dress(); }
     const note = this.ctx?.onResult?.(m); this.resultNote = typeof note === 'string' ? note : null; // a competition records the game here
@@ -153,7 +157,7 @@ class App {
   frame(t) {
     requestAnimationFrame((q) => this.frame(q));
     const raw = Math.max(0, (t - this.prev) / 1000), dt = Math.min(0.1, raw); this.prev = t;
-    if (this.view && ['menu'].includes(this.mode) === false && !(this.mode === 'result' && this.screen !== 'result')) this.tick(dt); else this.room.draw(dt);
+    if (this.view && ['menu'].includes(this.mode) === false && !(this.mode === 'result' && this.screen !== 'result' && this.screen !== 'replay')) this.tick(dt); else this.room.draw(dt);
     this.adapt(raw);
   }
   // Trade sharpness for smoothness when a device struggles. If a match still crawls at the lowest sharpness, this device gets the simpler players from the next match on.

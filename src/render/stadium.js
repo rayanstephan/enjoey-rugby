@@ -84,10 +84,10 @@ export function makeStadium(P, home, away, quality, { rain = false } = {}) {
   const low = quality === 'low', x0 = W / 2 + 3, sideEnd = H / 2 + 6, closeR = 4, art = standArt(home, CONCRETE);
   const clubs = { pictures: FANS, dye: DYE, home: home.kits.home, away: away.kits.home, u };
   const near = new T.Group(); near.visible = false; group.add(near);
-  const bowl = (closing, into) => {
+  let main; const bowl = (closing, into) => {
     const ribbon = bt.clone(); ribbon.repeat.y = 1 / ROWS; boards.push(ribbon);
     const s = makeStand({ x0, H, closing, sideEnd, closeR, low, art, ribbon, tunnel: false }), { group: g, pt, LEN } = s, crew = [];
-    into.add(g);
+    into.add(g); main ??= s;
     for (let c = 4; c < LEN - 3; c += 6 + Math.random() * 9) { const [x, , z] = pt(c, -0.9, 0); if (closing || Math.abs(x) > 13 || z > 0) crew.push([x, 0, z, 0.9, STEWARD, 0, Math.random() < 0.75 ? '#d6d822' : '#e0662a']); } // stewards on the touch line
     g.add(makeCrowd([...s.people, ...crew], clubs));
     return s.people.length + crew.length;
@@ -96,6 +96,8 @@ export function makeStadium(P, home, away, quality, { rain = false } = {}) {
 
   return {
     group, near, stats: { crowd: n },
+    // Where the stands are, for a camera that must stay out of them: front line, corner sizes, rows and roof.
+    shape: { x: x0, far: H / 2 + 3, farR: 9, near: sideEnd + closeR, nearR: closeR, tiers: main.tiers, edge: main.edge, back: main.back, roof: main.roof },
     // hit: { side: -1 | 1, age } after the ball struck the posts at that end; they quiver.
     update(dt, joy, hit) {
       u.time.value += dt; u.joy.value += (joy - u.joy.value) * Math.min(1, dt * 3);

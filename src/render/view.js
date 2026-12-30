@@ -89,6 +89,7 @@ export class MatchView {
   }
 
   onEvents(ev) {
+    this.tape?.note(ev); // tape.js, for replays
     const cheer = (j) => { this.joy = Math.max(this.joy, j); }, jolt = (s) => { this.shake = Math.max(this.shake, s); };
     for (const e of ev) {
       const at = this.m.players[e.on ?? e.p];
@@ -106,10 +107,12 @@ export class MatchView {
 
   // a: how far we are between the last two simulation steps, 0..1
   draw(dt, a) {
+    if (this.tape?.playing) return this.tape.draw();
     if (this.replaying) return this.drawReplay(dt);
     const m = this.m, b = m.ball, P = m.pitch, jump = m.cut !== this.cut || this.snap; this.cut = m.cut; this.snap = false;
     const pb = this.prevBall, leap = jump || Math.abs(b.x - pb.x) + Math.abs(b.z - pb.z) > 4, bx = leap ? b.x : lerp(pb.x, b.x, a), by = leap ? b.y : lerp(pb.y, b.y, a), bz = leap ? b.z : lerp(pb.z, b.z, a);
-    this.moveCamera(dt, bx, by, bz, jump);
+    this.moveCamera(dt, bx, by, bz, jump); if (this.free) this.free.place(this); // freecam.js, while paused
+    this.turnOf = ((this.turnOf ?? 0) + 1) % 3;
     this.cam.updateMatrixWorld(); this.frustum.setFromProjectionMatrix(_M.multiplyMatrices(this.cam.projectionMatrix, this.cam.matrixWorldInverse));
 
     const active = m.phase === 'play' || m.phase === 'ruck', withBall = b.owner >= 0 ? m.players[b.owner].team : -1, arcade = m.rules === 'arcade', flash = dt > 0;
@@ -118,12 +121,13 @@ export class MatchView {
       const far = jump || Math.hypot(p.x - q.x, p.z - q.z) > 1.5, x = far ? p.x : lerp(q.x, p.x, a), z = far ? p.z : lerp(q.z, p.z, a), face = far ? p.face : q.face + wrap(p.face - q.face) * a;
       g.position.set(x, 0, z); g.rotation.y = face;
       this.sphere.center.set(x, 1, z); g.visible = !(p.bin > 0) && this.frustum.intersectsSphere(this.sphere);
-      const holds = b.owner === i; if (!g.visible && !holds) continue;
+      // Out of the picture a player moves every third time, so that a replay's camera can turn to him.
+      const holds = b.owner === i; let step = dt; if (g.visible || holds) v.owed = 0; else { v.owed = (v.owed ?? 0) + dt; if (!this.tape || !dt || (i + this.turnOf) % 3) continue; step = v.owed; v.owed = 0; }
       const sn = Math.sin(face), cs = Math.cos(face), speed = Math.hypot(p.vx, p.vz);
       _s.speed = speed; _s.forward = p.vx * sn + p.vz * cs; _s.side = p.vx * cs - p.vz * sn; _s.lean = p.lean ?? 0; _s.act = p.act; _s.carrying = holds; _s.stamina = p.stamina; _s.left = p.left;
       _s.guard = active && withBall >= 0 && withBall !== p.team ? 1 : 0; _s.lookAt = wrap(Math.atan2(bx - x, bz - z) - face); if (holds) _s.lookAt = 0; _s.idle = !active && !p.act && speed < 0.3;
       if (holds && !p.act && v.anim.tuck < 0.2 && Math.abs(sn) > 0.4) v.anim.arm = sn > 0 ? -1 : 1; // carry it on the camera's side
-      v.anim.update(dt, _s);
+      v.anim.update(step, _s);
       if (arcade && flash) { // a streak while the turbo meter is draining (the runner and people's players only), flames for a runner whose side is on fire
         if (p.turbo != null) { v.fast = p.turbo < v.turbo - 1e-4 && speed > 4 ? 0.12 : v.fast - dt; v.turbo = p.turbo; }
         if (v.fast > 0 && (holds || m.steered?.[i])) { this.fx.streak(x - sn * 0.3, 0.35, z - cs * 0.3, this.kits[p.team].shirt); this.fx.streak(x - sn * 0.3, 1.05, z - cs * 0.3, '#9fd8ff'); }
@@ -135,14 +139,16 @@ export class MatchView {
     this.placeBall(dt, bx, by, bz, jump);
     if (arcade && flash && m.fire >= 0 && active && (withBall < 0 ? b.lastTeam : withBall) === m.fire) { const q = this.ball.position; this.fx.flame(q.x, q.y, q.z, 0.75, b.owner < 0 ? b.vx : 0, b.owner < 0 ? b.vz : 0); }
     if (this.party > 0 && flash && m.phase === 'score') { this.party -= dt; this.fx.confetti(this.focus.x, this.focus.z, this.colors, this.quality === 'low' ? 1 : 3); }
-    this.markers(dt, by);
+    this.markers(dt, by); if (this.free) for (const q of this.marks) q.visible = false;
 
     this.joy = lerp(this.joy, m.phase === 'score' ? 1 : m.phase === 'goalkick' ? 0.2 : Math.abs(b.x) > P.length * 0.3 && m.phase === 'play' ? 0.3 : 0.12, Math.min(1, dt * 0.8));
     if (this.hit && (this.hit.age += dt) > 2) this.hit = null;
-    this.stadium.near.visible = this.kicking || (this.look === 'behind' && this.up2()[0] !== 0); this.stadium.update(dt, this.joy, this.hit);
+    this.stadium.near.visible = !!this.free || this.kicking || (this.look === 'behind' && this.up2()[0] !== 0); this.stadium.update(dt, this.joy, this.hit);
     this.fx.update(dt); this.rain?.update(dt, this.kicking ? this.cam.position.x : this.focus.x, this.kicking ? this.cam.position.z : this.focus.z + 8);
-    this.show(dt, jump);
+    this.show(dt, jump); this.tape?.record(dt, jump);
   }
+  // The player next to a free camera gets the detailed model.
+  star(i) { if (this.close === i) return; this.players[this.close]?.mesh.closeUp?.(false); this.close = i; this.players[i]?.mesh.closeUp?.(true, this.quality !== 'low'); }
 
   // The picture goes to the screen through the television picture (film.js) while the frames keep up. As ComPete does, it is
   // switched off for good on a device that cannot hold 40 frames a second over its first 240 (main.js is not ours to change).

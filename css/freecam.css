@@ -1,0 +1,28 @@
+/* Free camera: the picture fills the screen, controls sit at the edges */
+.freecam #hud { display: none; }
+#menu.camera.show { display: block; padding: 0; touch-action: none; }
+.campad { position: absolute; inset: 0; touch-action: none; cursor: move; }
+.camera.keys .stick, .camera.keys .lifts { display: none; }
+.camtop { position: absolute; top: max(10px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); display: flex; gap: 10px; align-items: center; } .camtop button { min-height: 48px; }
+.camtop .mid { background: rgba(9, 15, 33, .78); color: var(--ink); }
+.lifts { position: absolute; right: max(14px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); display: grid; gap: 12px; }
+.lift { width: 84px; height: 72px; border-radius: 12px; background: rgba(9, 15, 33, .7); border: 2px solid rgba(255, 255, 255, .45); font-weight: 800; font-size: 17px; line-height: 1.1; touch-action: none; } .lift.down { background: var(--gold); color: #17130a; }
+.camhint { position: absolute; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; max-width: calc(100% - 28px); background: rgba(9, 15, 33, .78); border-radius: 9px; padding: 7px 14px; font-weight: 700; font-size: 15px; text-align: center; pointer-events: none; animation: camhint .6s 7s forwards; }
+@keyframes camhint { to { opacity: 0; } }
+@media (max-width: 620px) { .camhint { bottom: 200px; } }
+/* The pause menu has one more button now: two columns on a phone on its side, so all of them show */
+@media (max-height: 480px) { #menu.pause .panel { width: min(480px, 100%); display: grid; grid-template-columns: 1fr 1fr; } #menu.pause .panel > :is(h2, .big, .note, :last-child:nth-child(odd)) { grid-column: 1 / -1; } }
+
+/* Replay: the free camera's screen with a player along the bottom */
+#menu.replay.show { display: block; padding: 0; }
+.replay .campad { bottom: 0; } .replay.keys .stick, .replay.keys .lifts { display: none; }
+#menu .replaytag { position: absolute; top: max(14px, env(safe-area-inset-top)); left: var(--pad); font-style: italic; font-weight: 900; font-size: 22px; line-height: 1.1; color: var(--gold); text-shadow: 0 2px 8px #000; pointer-events: none; display: block; left: var(--pad); transform: none; background: none; padding: 0; animation: none; }
+.camtop .mid.on { background: var(--gold); color: #17130a; }
+.deck { position: absolute; left: var(--pad); right: max(14px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 14px; background: rgba(9, 15, 33, .84); border-radius: 14px; padding: 8px 14px 8px 8px; }
+.playbtn { flex: none; width: 56px; height: 52px; border-radius: 10px; background: var(--gold); display: grid; place-items: center; } .playbtn i { width: 0; height: 0; border: solid transparent; border-width: 12px 0 12px 20px; border-left-color: #17130a; margin-left: 4px; } .playbtn.playing i { width: 18px; height: 22px; border: solid #17130a; border-width: 0 6px; margin: 0; }
+.rail { position: relative; flex: 1; min-width: 0; } .rail input { display: block; height: 44px; touch-action: none; }
+.goalmark { position: absolute; top: -9px; transform: translateX(-50%); font-weight: 800; font-size: 11px; line-height: 1.1; color: var(--gold); pointer-events: none; }
+.speeds { display: flex; gap: 5px; } .speeds button { min-height: 46px; padding: 1px 12px 0; border-radius: 8px; font-weight: 700; font-size: 14px; line-height: 1.1; background: rgba(190, 203, 225, .18); } .speeds .on { background: var(--gold); color: #17130a; }
+.replay .lifts { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 82px); } .replay .stick:not(.on) { top: calc(100% - 166px); } .replay .camhint { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 80px); }
+@media (max-width: 620px) { .deck { flex-wrap: wrap; gap: 6px 12px; padding: 8px; } .speeds { width: 100%; } .speeds button { flex: 1; } .replay .lifts { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 138px); } .replay .stick:not(.on) { top: calc(100% - 222px); } .replay .camhint { bottom: 312px; } #menu #menu .replaytag { top: calc(max(10px, env(safe-area-inset-top)) + 58px); } .replay .camtop { left: 12px; justify-content: flex-end; gap: 7px; } .replay .camtop button { padding: 2px 12px 0; font-size: 20px; } }
+@media (max-width: 620px) { .replay .camtop { flex-wrap: wrap; } .replay .camtop button { font-size: 14px; min-height: 44px; } #menu .replaytag { top: calc(max(10px, env(safe-area-inset-top)) + 110px); } }
