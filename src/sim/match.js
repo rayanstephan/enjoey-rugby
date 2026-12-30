@@ -3,6 +3,7 @@
 import { BALL, CELEBRATIONS, CLOCK, DT, FORMATS, GOAL, HELP, RUN, TIMES, JOIN_IN } from './constants.js';
 import { clamp, dist, hyp, lerp, rnd } from './util.js';
 import { flyBall, newBall } from './ball.js';
+import { runBlasted, runComet } from './comet.js';
 import { integrate, newPlayer, newStats, pst, separate } from './players.js';
 import { MOVE, movePlayer, note, sprintOf, turnTo, watch } from './movement.js';
 import { dirOf, fit, rulesOf } from './kicks.js';
@@ -42,7 +43,7 @@ export function createMatch(o) {
     seen: -1, seenT: 0, style: 'slide', dcall: [null, null], /* how the side without the ball defends, and what a person has called */ restart: null, goalKick: null, tryAt: null, next: null, pause: 0, firstKick: 0, cut: 0,
     controllers: (drill ? [{ team: 0 }] : (o.humans ?? [])).map((h) => newController(h.team, h.name)),
     human: [false, false], steered: {}, events: [], tick: 0,
-    lastPass: null, bunker: null, debug: o.debug ?? {}, drill,
+    lastPass: null, bunker: null, debug: o.debug ?? {}, drill, ridiculous: !!o.ridiculous && !drill, craters: [], /* Ridiculous Mode: comet.js */
   };
   for (const team of [0, 1]) slots.forEach((s, k) => m.players.push(newPlayer(m.players.length, team, s, o.lineups[team][k])));
   m.playerStats = m.players.map(() => newStats());
@@ -216,6 +217,8 @@ export function step(m, inputs = []) {
     }
   }
 
+  if (m.ridiculous) runBlasted(m); if (b.comet && (b.owner >= 0 || (m.phase !== 'play' && m.phase !== 'dead'))) b.comet = null; // play has moved on without it
+
   // Move.
   for (const p of m.players) {
     p.guard = Math.max(0, p.guard - DT); p.skillCd = Math.max(0, p.skillCd - DT); p.tackleCd = Math.max(0, p.tackleCd - DT);
@@ -250,6 +253,7 @@ export function step(m, inputs = []) {
 }
 
 function moveLoose(m, prev) {
+  if (m.ball.comet) return runComet(m);
   const b = m.ball, P = m.pitch, hit = flyBall(b, DT, m.wind);
   b.freeT += DT;
   if (b.kick) b.kick.t += DT;

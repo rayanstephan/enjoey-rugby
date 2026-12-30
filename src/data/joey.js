@@ -27,7 +27,7 @@ const percent = (z) => (z == null ? 100 : z <= 3 ? [100, 115, 132, 155][z] ?? 10
 export const overallAt = (level) => Math.round(82 + ((Math.min(20, Math.max(1, level)) - 1) * 13) / 19);
 // A quick, skilful five-eighth who also takes the kicks at goal. His ratings move with his level (see overallAt).
 export const starPlayer = (s, level = 1) => {
-  const faceImg = s.look.photo ? face : null, overall = overallAt(level), d = overall - 90, r = (x) => Math.min(97, Math.max(25, Math.round(x))), size = percent(s.size) / 100, quick = size < 1 ? 5 : 0; // a small one is nippy
+  const faceImg = s.look.photo ? face : null, overall = overallAt(level), d = overall - 90, r = (x) => Math.min(97, Math.max(25, Math.round(x))), size = s.ridiculous ? percent(s.size) / 100 : 1, /* his size is part of Ridiculous Mode */ quick = size < 1 ? 5 : 0; // a small one is nippy
   return {
     id: 'star', star: true, n: s.number, name: s.name, shirt: s.name.toUpperCase(), pos: 'HF', role: 'FE',
     height: Math.round(s.height * size), size, foot: s.foot, overall, ratings: { ...makeRatings(overall, 'FE', 'star'), pac: r(92 + d + quick), agi: r(94 + d + quick), pas: r(92 + d), kic: 97, han: r(92 + d) },

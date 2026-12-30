@@ -3,6 +3,7 @@ import { DT, DIFFICULTY, TEAMMATE } from './constants.js';
 import { clamp, dist, hyp, lerp, rnd, rndN, segDist } from './util.js';
 import { predictBall } from './ball.js';
 import { MOVE, topSpeed } from './movement.js';
+import { predictComet } from './comet.js';
 import { bombRange, dirOf, fit, kickScale, laneClear, nearestOpp, other, puntRange, ready, room } from './kicks.js';
 import { orderBall, startTackle } from './actions.js';
 
@@ -29,7 +30,7 @@ export function readBall(m) {
   m.predT = 0.1;
   const b = m.ball;
   if (b.owner >= 0) { m.pred = [{ x: b.x, y: b.y, z: b.z, t: 0 }]; for (const p of m.players) p.chase = { x: b.x, z: b.z, t: dist(p, b) / 7 }; return; }
-  m.pred = predictBall(b, m.wind);
+  m.pred = b.comet ? predictComet(b) : predictBall(b, m.wind);
   const L = m.pitch.length / 2 + m.pitch.inGoal - 0.5, W = m.pitch.width / 2 - 0.3, high = b.kick ? 2.1 : 1.6;
   for (const p of m.players) {
     const v = topSpeed(p, true) * 0.9;

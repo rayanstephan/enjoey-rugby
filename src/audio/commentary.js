@@ -50,6 +50,7 @@ export class Commentary {
         case 'intercept': this.say(3, [P, L('intercept')], 'intercept', 0.8); break;
         case 'linebreak': this.say(3, [P, L('break')], 'break', 0.8); this.box('break', 0.5); break;
         case 'tackle': if (e.big) { this.say(3, [L('hit'), P], 'hit', 0.8); this.box('hit', 0.7); } else { const r = Math.random(); if (r < 0.3) this.say(1, [L('tackled')]); else if (r < 0.45) this.say(1, [N(e.on), L('tackled')]); else if (r < 0.6) this.say(1, [L('carry')]); if (r > 0.4) this.box(some(0.6) ? 'tackled' : 'carry', 0.2); } break;
+        case 'impact': this.say(3, [L('hit')], 'hit', 0.9); this.box('hit', 0.9); break;
         case 'miss': if (some(0.4)) this.say(1, [N(e.on, true), L('miss')], '', 0.4); break;
         case 'heldup': this.say(3, [L('heldup')], 'heldup', 0.6); break;
         case 'knockon': this.say(2, [L('knockon')], 'knockon', 0.3); this.box('knockon', 0.5); break;

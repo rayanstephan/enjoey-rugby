@@ -1,3 +1,4 @@
+import { isComet, launchComet } from './comet.js';
 import { BALL_R, RULES } from './constants.js';
 import { pst } from './players.js';
 import { clamp, dist, hyp, lerp, rnd, rndN, segDist } from './util.js';
@@ -29,7 +30,7 @@ export function release(m, p, v, spin, target = -1) {
   Object.assign(b, v, spin);
   b.owner = -1; b.held = false; b.freeT = 0; b.spiral = false; b.phi = 0; b.tum = BALL.tumble.loose;
   b.last = p.i; b.lastTeam = p.team; b.block = p.i; b.blockT = 0.4;
-  b.target = target; b.pass = null; b.kick = null; b.knock = null; b.touched = null; b.tried = [];
+  b.target = target; b.pass = null; b.kick = null; b.comet = null; b.knock = null; b.touched = null; b.tried = [];
   p.guard = 0; p.fromKick = false;
   m.predT = 0;
 }
@@ -134,6 +135,7 @@ export function doKick(m, p, o) {
   for (const q of m.players) if (q.team === p.team && q !== p) q.onside = (q.x - b.x) * d < 0.8;
   if (!restart) m.stats[p.team].kicks++;
   m.events.push({ type: 'kick', p: p.i, kind, power: clamp(L / 55, 0.15, 1) });
+  if (isComet(m, p, o)) launchComet(m, p, tx, tz);
 }
 
 // Drop goal: aimed at the middle of the posts, spread by range, skill and pressure.

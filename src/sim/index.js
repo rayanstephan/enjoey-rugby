@@ -5,4 +5,5 @@ export { emptyInput, CHARGE_TIME } from './control.js';
 export { FORMATS, DIFFICULTY, DT, BALL_R, GOAL, PLAYS, DEFENCES } from './constants.js';
 export { FORMATIONS } from './formations.js';
 export { pickReceiver, dirOf } from './kicks.js';
+export { COMET, flightTime } from './comet.js';
 export { saveMatch, loadMatch, setHumans } from './state.js';

@@ -52,6 +52,8 @@ export class Sound {
     this.hiss(0.05 + p * 0.14, 1800, 0.05);
   }
   hiss(v, f, len) { if (!this.c) return; const c = this.c, t = c.currentTime, s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; b.type = 'bandpass'; b.frequency.value = f; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + len); s.connect(b); b.connect(g); g.connect(this.out); s.start(t, Math.random() * 3, len + 0.05); }
+  // Something fast going by: noise and a tone that slide from one pitch to the other.
+  whoosh(f0, f1, len, v) { if (!this.c) return; const c = this.c, t = c.currentTime, s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(), o = c.createOscillator(), og = c.createGain(); s.buffer = this.noise; s.loop = true; b.type = 'bandpass'; b.Q.value = 1.4; for (const p of [b.frequency, o.frequency]) { p.setValueAtTime(f0, t); p.exponentialRampToValueAtTime(f1, t + len); } g.gain.setValueAtTime(0.02, t); g.gain.linearRampToValueAtTime(v, t + len * (f1 < f0 ? 0.95 : 0.25)); g.gain.linearRampToValueAtTime(0.001, t + len + 0.1); og.gain.value = 0.12; o.connect(og); og.connect(g); s.connect(b); b.connect(g); g.connect(this.out); s.start(t); o.start(t); s.stop(t + len + 0.15); o.stop(t + len + 0.15); }
   whistle(times = 1, long = 0.35) {
     if (!this.c) return; if (this.play('whistle-' + (long > 0.5 ? 3 : long > 0.25 ? 2 : 1), { v: 0.5 })) return; const c = this.c; let t = c.currentTime + 0.02;
     for (let i = 0; i < times; i++) { const L = i === times - 1 ? long * 1.6 : long, g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.12, t + 0.02); g.gain.setValueAtTime(0.12, t + L); g.gain.linearRampToValueAtTime(0, t + L + 0.04); g.connect(this.out);
@@ -92,6 +94,9 @@ export class Sound {
       case 'knockon': this.thump(0.28, 200, 0.07); this.groan(0.35); blow = Math.max(blow, 0.16); break;
       case 'loose': this.thump(0.28, 200, 0.07); break;
       case 'linebreak': case 'intercept': if (this.real) this.shout('cheer', 0.55); else this.voice(0.6, 480, 760, 1.1); break;
+      case 'comet': this.whoosh(300, 2600, 1.6, 0.5); this.ooh(0.8); break;
+      case 'cometfall': this.whoosh(2800, 160, 1.45, 0.75); break;
+      case 'impact': this.play('boom', { v: 1 }); this.thump(1, 46, 0.9); this.thump(0.8, 90, 0.4); this.hiss(0.6, 300, 1.1); this.hiss(0.35, 1400, 0.5); if (e.gone.length) this.roar(); else this.ooh(1); break;
       case 'lock': this.play('kicks', { v: 0.22, rate: 1.5, len: 0.12 }); break;
       case 'post': this.ping(); this.ooh(0.5); break;
       case 'try': this.roar(); blow = 0.8; break;

@@ -93,6 +93,14 @@ test('an oval ball: springs up off its point, skids on its side, and comes to re
   assert.ok(tip.up > side.up * 1.3, tip.up + ' ' + side.up); assert.ok(side.keep > tip.keep * 1.2); for (const { b } of [side, tip]) { assert.ok(Math.hypot(b.vx, b.vz) < 0.05); assert.ok(Math.abs(Math.sin(b.phi)) < 0.35); }
   const { m, c } = open({ rules: 'full' }); m.phase = 'play'; doKick(m, c, { kind: 'punt', tx: 25, tz: 5 }); assert.equal(m.ball.spiral, true); const n = open({ rules: 'full' }); n.m.phase = 'play'; doKick(n.m, n.c, { kind: 'bomb', tx: 20, tz: 0 }); assert.equal(n.m.ball.spiral, false); assert.ok(n.m.ball.tum > 0);
 });
+test('Ridiculous Mode: only Joey, only at full power, only when it is on; 200 m up, breaks the ground, and a side is never emptied', () => {
+  const go = (o, power, star = true) => { const m = newMatch({ seed: 4, format: 13, humans: [{ team: 0 }], ...o }); m.phase = 'play'; m.restart = null; const p = m.players.find((q) => q.team === 0 && !!q.star === star); p.x = 0; p.z = 0; m.ball.owner = p.i; m.ball.x = 0; m.ball.z = 0; doKick(m, p, { kind: 'bomb', power, ax: 1, az: 0, err: 0 }); return { m, p }; };
+  assert.equal(go({}, 1).m.ball.comet, null); assert.equal(go({ ridiculous: true }, 0.7).m.ball.comet, null); assert.equal(go({ ridiculous: true }, 1, false).m.ball.comet, null);
+  const { m } = go({ ridiculous: true }, 1), c = m.ball.comet; assert(c); let top = 0, hit = null, seen = null; const foes = m.players.filter((q) => q.team === 1); foes.forEach((q, i) => { q.act = null; });
+  for (let t = 0; t < 60 * 6 && !hit; t++) { foes.forEach((q, i) => { q.x = c.x + Math.cos(i) * 0.8; q.z = c.z + Math.sin(i) * 0.8; q.vx = q.vz = 0; }); step(m, [emptyInput()]); top = Math.max(top, m.ball.y); hit = m.events.find((e) => e.type === 'impact'); }
+  assert(Math.abs(top - 200) < 1, 'top ' + top); assert(hit && Math.hypot(hit.x - c.x, hit.z - c.z) < 0.01); assert.equal(hit.gone.length, 5); assert(hit.down.length >= 1); assert.equal(m.craters.length, 1); assert.equal(m.ball.comet, null);
+  for (let t = 0; t < 120; t++) step(m, [emptyInput()]); assert.equal(m.players.filter((q) => q.team === 1 && q.bin > 0).length, 5); seen = JSON.parse(JSON.stringify(m.craters)); assert.deepEqual(seen, m.craters);
+});
 test('movement: a prop is slower and turns wider than a fullback, a hard turn needs a plant, and nobody reverses at once', () => {
   const man = (role) => ({ role, r: { pac: 75, agi: 75, str: 75 }, vx: 0, vz: 0, stamina: 1, turbo: 1, plant: 0, plantCd: 0, burst: 0, lean: 0, size: 1, face: 0, act: null, was: 0 }), run = (p, dx, dz, n) => { let low = 99; for (let i = 0; i < n; i++) { movePlayer(p, dx, dz, true); low = Math.min(low, Math.hypot(p.vx, p.vz)); } return low; };
   const pr = man('PR'), fb = man('FB'), hb = man('HB'); for (const p of [pr, fb, hb]) run(p, 1, 0, 15); assert.ok(hb.vx > pr.vx + 0.4, 'a halfback is quicker off the mark'); for (const p of [pr, fb, hb]) run(p, 1, 0, 400);

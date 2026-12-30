@@ -66,12 +66,12 @@ export class Tape {
     const mid = (o, k, far) => { const w = Math.hypot(b[k] - a[k], b[k + 1] - a[k + 1], b[k + 2] - a[k + 2]) > far ? 0 : u; o.set(lerp(a[k], b[k], w), lerp(a[k + 1], b[k + 1], w), lerp(a[k + 2], b[k + 2], w)); return w; };
     mid(v.ball.position, 0, 4); turn(v.ball.quaternion, a, b, 3, u); v.ball.scale.setScalar(a[7]); v.tee.visible = a[22] < 900; if (v.tee.visible) v.tee.position.set(a[22], 0, a[23]);
     v.players.forEach((p, i) => {
-      const G = p.mesh.group, H = p.mesh.grasp; let k = HEAD + i * this.each; G.visible = a[k++] > 0; if (!G.visible) return;
+      const G = p.mesh.group, H = p.mesh.grasp; let k = HEAD + i * this.each; G.visible = a[k++] > 0; G.rotation.x = 0; if (!G.visible) return;
       const w = mid(G.position, k, 1.5), d = b[k + 3] - a[k + 3]; G.rotation.y = a[k + 3] + Math.atan2(Math.sin(d), Math.cos(d)) * w; mid(p.mesh.bones.hips.position, k + 4, 9); k += 7;
       if (H) { H.L.x = lerp(a[k], b[k], w); H.L.y = lerp(a[k + 1], b[k + 1], w); H.R.x = lerp(a[k + 2], b[k + 2], w); H.R.y = lerp(a[k + 3], b[k + 3], w); } k += 6;
       for (const B of this.bones[i]) { turn(B.quaternion, a, b, k, w); k += 4; }
     });
-    v.lamps?.update(v.players); for (const m of v.marks) m.visible = false;
+    v.comet?.again(); v.lamps?.update(v.players); for (const m of v.marks) m.visible = false;
     const c = v.cam; v.stadium.near.visible = !!v.free || f.near;
     if (v.free) v.free.place(v); else { const w = mid(c.position, 8, 2.5); turn(c.quaternion, a, b, 11, w); c.fov = lerp(a[15], b[15], w); c.updateProjectionMatrix(); v.lensW = 0; mid(v.sun.position, 16, 2.5); mid(v.sun.target.position, 19, 2.5); }
     v.stadium.update(this.running ? real * this.speed : 0, f.joy, f.hit && { ...f.hit, age: f.hit.age + this.t - f.t }); v.fx.update(dt || 1e-4); v.rain?.update(this.running ? real * this.speed : 0, c.position.x, c.position.z);

@@ -85,11 +85,11 @@ class App {
     this.view?.dispose(); this.view = null; this.game = null;
     const o = quick ? this.opts : { ...this.opts, ...opts }, side = (this.mySide = o.side ?? 0);
     this.ctx = ctx; this.run = o; this.matchTeams = teams; this.lastAward = null; this.resultNote = null;
-    const star = (k) => (k === side && o.star ? this.starInfo() : null); // Joey plays for the player's side
+    const star = (k) => (k === side && o.star ? (ctx ? starPlayer({ ...this.star, ridiculous: false }, levelNow()) : this.starInfo()) : null); /* competitions, challenges and drills are always played normally */ // Joey plays for the player's side
     this.lineups = [0, 1].map((k) => (quick ? this.lineup(k) : pickLineup(teams[k], o.format, star(k))));
     const kits = pickKits(teams[0], teams[1]);
     const humans = o.players === 'vs' ? [{ team: 0 }, { team: 1 }] : o.players === 'coop' ? [{ team: side }, { team: side }] : [{ team: side }]; this.nHumans = humans.length; this.replayIn = -1; this.lastPhase = '';
-    this.match = createMatch({ format: o.format, rules: o.rules, weather: o.weather, difficulty: o.difficulty, half: o.half, seed: (Math.random() * 2 ** 31) | 0, humans,
+    this.match = createMatch({ format: o.format, rules: o.rules, weather: o.weather, difficulty: o.difficulty, half: o.half, ridiculous: !ctx && !!this.star.ridiculous, seed: (Math.random() * 2 ** 31) | 0, humans,
       lineups: this.lineups.map((l) => l.map((p) => ({ id: p.id, ratings: p.ratings, height: p.height, size: p.size, foot: p.foot, star: p.star, pos: p.pos, role: p.role, cele: p.cele }))), ...(o.extra ?? {}) });
     this.view = new MatchView(this.r, { match: this.match, lineups: this.lineups, kits, teams, quality: this.quality, real: this.real }); this.view.tape = new Tape(this.view); // the last half minute, for the replay screen
    

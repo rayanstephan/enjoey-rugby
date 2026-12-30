@@ -38,7 +38,7 @@ export function integrate(p) {
   p.stride += hyp(p.vx, p.vz) * DT;
 }
 
-const CLOSE = { tackled: 1, tackle: 1, dive: 1, hit: 1, ptb: 1, pickup: 1, scrum: 1, down: 1, getup: 1, ground: 1, place: 1 };
+const CLOSE = { tackled: 1, tackle: 1, dive: 1, hit: 1, ptb: 1, pickup: 1, scrum: 1, down: 1, getup: 1, ground: 1, place: 1, blasted: 1 };
 // Keep bodies from passing through each other. People tangled up in a tackle or a scrum are left alone.
 export function separate(players) {
   for (let i = 0; i < players.length; i++) {

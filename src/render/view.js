@@ -7,6 +7,7 @@ import { makeBall, makeTee, BALL_LEN, TEE_H } from './ball.js';
 import { makeFx, makeRain } from './fx.js';
 import { LampShadows } from './lamp-shadows.js';
 import { Film } from './film.js';
+import { CometShow } from './comet.js';
 
 import { BALL } from '../sim/movement.js';
 
@@ -19,6 +20,7 @@ const copyAct = (a, d) => { for (const k of ACT_KEYS) d[k] = a[k]; return d; };
 
 // How far his knees give, 0 to 1: braking or planting for a cut, shuffling square to the play, about to hit or be hit.
 const low = (p, speed) => (p.plant > 0 || (p.act?.type === 'step' && p.act.kind !== 'fend' && p.act.kind !== 'dummy') || ((p.act?.type === 'tackled' || ((p.act?.type === 'tackle' || p.act?.type === 'hit') && p.act.made)) && p.act.t < 0.5) ? 1 : p.state === 'ShuffleBackpedal' ? 0.5 : p.state === 'TackleShoot' ? 0.75 : p.state === 'RetreatTenMetres' ? 0.25 : p.guard > 0 ? 0.45 : speed < (p.was ?? 0) - 0.12 && speed > 2 ? 0.6 : 0);
+const _fly = { type: 'tackled', t: 0, dur: 9, big: true, fall: true, lock: true }; // how a blasted player tumbles
 const _c1 = new T.Vector3(), _c2 = new T.Vector3(), _L = { at: new T.Vector3(), n: new T.Vector3() }, _R = { at: new T.Vector3(), n: new T.Vector3() };
 export class MatchView {
   constructor(renderer, { match, lineups, kits, teams, quality, real = null }) {
@@ -27,7 +29,7 @@ export class MatchView {
     if (this.film && match.rules === 'arcade') this.film.mat.uniforms.vivid.value = 1; // arcade colours are brighter, as on television
     const s = (this.scene = new T.Scene()), P = match.pitch, rain = match.weather === 'rain';
     this.cam = new T.PerspectiveCamera(30, 1, 0.5, 400);
-    const { sky, map } = makeSky(renderer); s.add(sky); s.environment = map; s.environmentIntensity = 0.8; this.env = map;
+    const { sky, map } = makeSky(renderer); s.add(sky); this.sky = sky; s.environment = map; s.environmentIntensity = 0.8; this.env = map;
     s.fog = new T.Fog('#1c2a44', rain ? 45 : 70, rain ? 180 : 230);
     s.add(new T.HemisphereLight('#cfe0ff', '#3c5a2c', rain ? 1.3 : 1.15));
     const sun = (this.sun = new T.DirectionalLight('#fff6e6', rain ? 2.4 : 3.1)); sun.castShadow = true;
@@ -63,6 +65,7 @@ export class MatchView {
     this.frustum = new T.Frustum(); this.sphere = new T.Sphere(new T.Vector3(), 2.4);
     // Replay: the last REC simulation steps as drawn, written in place by record(); markers hidden while it runs.
     const NP = match.players.length; this.rc = { i: 0, n: 0 }; this.frames = Array.from({ length: REC }, () => ({ v: new Float64Array(NP * 15), b: new Float64Array(7), ph: '', own: -1, act: new Array(NP).fill(null), buf: Array.from({ length: NP }, () => ({})) }));
+    this.comet = match.ridiculous ? new CometShow(this) : null; // Ridiculous Mode
     this.replaying = false; this.rp = null; this.snap = false; this.marks = [...this.rings, this.tri, this.drop, this.dot, this.line, this.arrow, this.mark];
   }
 
@@ -100,6 +103,7 @@ export class MatchView {
     const cheer = (j) => { this.joy = Math.max(this.joy, j); }, jolt = (s) => { this.shake = Math.max(this.shake, s); };
     for (const e of ev) {
       const at = this.m.players[e.on ?? e.p];
+      if (e.type === 'impact') { this.comet?.hit(e); cheer(1); continue; }
       if (e.type === 'try') { cheer(1); jolt(0.22); this.party = this.m.rules === 'arcade' ? 3 : 0; this.colors = [this.kits[e.team].shirt, this.kits[e.team].shirt2, '#ffd23c', '#ffffff']; }
       else if (e.type === 'goal') { if (e.good) cheer(e.kind === 'field' ? 1 : 0.8); }
       else if (e.type === 'tackle' && e.big) { jolt(0.16); cheer(0.55); if (at) this.fx.dust(at.x, at.z, this.m.rules === 'arcade' ? 16 : 7); }
@@ -118,7 +122,7 @@ export class MatchView {
     if (this.replaying) return this.drawReplay(dt);
     const m = this.m, b = m.ball, P = m.pitch, jump = m.cut !== this.cut || this.snap; this.cut = m.cut; this.snap = false;
     const pb = this.prevBall, leap = jump || Math.abs(b.x - pb.x) + Math.abs(b.z - pb.z) > 4, bx = leap ? b.x : lerp(pb.x, b.x, a), by = leap ? b.y : lerp(pb.y, b.y, a), bz = leap ? b.z : lerp(pb.z, b.z, a);
-    this.moveCamera(dt, bx, by, bz, jump); if (this.free) this.free.place(this); // freecam.js, while paused
+    this.moveCamera(dt, bx, by, bz, jump); this.comet?.shot(dt, bx, by, bz); if (this.free) this.free.place(this); // freecam.js, while paused
     this.turnOf = ((this.turnOf ?? 0) + 1) % 3;
     this.cam.updateMatrixWorld(); this.frustum.setFromProjectionMatrix(_M.multiplyMatrices(this.cam.projectionMatrix, this.cam.matrixWorldInverse));
 
@@ -127,12 +131,12 @@ export class MatchView {
     for (let i = 0; i < m.players.length; i++) {
       const p = m.players[i], v = this.players[i], q = v.prev, g = v.mesh.group;
       const far = jump || Math.hypot(p.x - q.x, p.z - q.z) > 1.5, x = far ? p.x : lerp(q.x, p.x, a), z = far ? p.z : lerp(q.z, p.z, a), face = far ? p.face : q.face + wrap(p.face - q.face) * a;
-      g.position.set(x, 0, z); g.rotation.y = face;
-      this.sphere.center.set(x, 1, z); g.visible = !(p.bin > 0) && this.frustum.intersectsSphere(this.sphere);
+      g.position.set(x, 0, z); g.rotation.y = face; if (this.comet) { const o = p.act?.type === 'blasted' ? CometShow.fly(p.act.t) : null; if (!o && v.gone) { this.comet.twinkle(v.gone.x, v.gone.y, v.gone.z); v.gone = null; } if (o) { g.position.y = o.y; v.gone = { x, y: o.y, z }; } g.rotation.x = o?.turn ?? 0; }
+      this.sphere.center.set(x, 1 + g.position.y, z); g.visible = !(p.bin > 0) && this.frustum.intersectsSphere(this.sphere);
       // Out of the picture a player moves every third time, so that a replay's camera can turn to him.
       const holds = own === i; let step = dt; if (g.visible || holds) v.owed = 0; else { v.owed = (v.owed ?? 0) + dt; if (!this.tape || !dt || (i + this.turnOf) % 3) continue; step = v.owed; v.owed = 0; }
       const sn = Math.sin(face), cs = Math.cos(face), speed = Math.hypot(p.vx, p.vz);
-      _s.speed = speed; _s.forward = p.vx * sn + p.vz * cs; _s.side = p.vx * cs - p.vz * sn; _s.lean = p.lean ?? 0; _s.act = p.act; _s.carrying = holds; _s.stamina = p.stamina; _s.left = p.left;
+      _s.speed = speed; _s.forward = p.vx * sn + p.vz * cs; _s.side = p.vx * cs - p.vz * sn; _s.lean = p.lean ?? 0; _s.act = p.act?.type === 'blasted' ? Object.assign(_fly, { t: 0.5 + p.act.t }) : p.act; _s.carrying = holds; _s.stamina = p.stamina; _s.left = p.left;
       _s.guard = active && withBall >= 0 && withBall !== p.team ? 1 : 0; _s.lookAt = wrap(Math.atan2(bx - x, bz - z) - face); _s.top = this.look === 'top'; _s.torso = p.torso ?? 0; _s.look = p.look ?? 0; _s.low = low(p, speed); _s.state = p.state; if (holds) _s.lookAt = 0; _s.idle = !active && !p.act && speed < 0.3;
       if (holds && !p.act && v.anim.tuck < 0.2 && Math.abs(sn) > 0.4) v.anim.arm = sn > 0 ? -1 : 1; // carry it on the camera's side
       v.anim.update(step, _s);
@@ -151,8 +155,8 @@ export class MatchView {
 
     this.joy = lerp(this.joy, m.phase === 'score' ? 1 : m.phase === 'goalkick' ? 0.2 : Math.abs(b.x) > P.length * 0.3 && m.phase === 'play' ? 0.3 : 0.12, Math.min(1, dt * 0.8));
     if (this.hit && (this.hit.age += dt) > 2) this.hit = null;
-    this.stadium.near.visible = !!this.free || this.kicking || (this.look === 'behind' && this.up2()[0] !== 0); this.stadium.update(dt, this.joy, this.hit);
-    this.fx.update(dt); this.rain?.update(dt, this.kicking ? this.cam.position.x : this.focus.x, this.kicking ? this.cam.position.z : this.focus.z + 8);
+    this.stadium.near.visible = !!this.free || !!this.comet?.above || this.kicking || (this.look === 'behind' && this.up2()[0] !== 0); this.stadium.update(dt, this.joy, this.hit);
+    this.comet?.update(dt); this.fx.update(dt); this.rain?.update(dt, this.kicking ? this.cam.position.x : this.focus.x, this.kicking ? this.cam.position.z : this.focus.z + 8);
     this.show(dt, jump); this.tape?.record(dt, jump);
   }
   // The player next to a free camera gets the detailed model.
@@ -285,7 +289,7 @@ export class MatchView {
 
   // Where a high kick will come down, or null.
   landing(by) {
-    const m = this.m, b = m.ball; if (b.owner >= 0 || by < 1.8 || m.phase !== 'play' || !b.kick || !m.pred?.length) return null;
+    const m = this.m, b = m.ball; if (b.comet || b.owner >= 0 || by < 1.8 || m.phase !== 'play' || !b.kick || !m.pred?.length) return null;
     for (const q of m.pred) if (q.t > 0.05 && q.y < 0.4) return q;
     return m.pred[m.pred.length - 1];
   }
@@ -372,6 +376,6 @@ export class MatchView {
     this.light(k.x + ux * 9, k.z + uz * 9);
   }
 
-  dispose() { this.players.forEach((p) => p.mesh.dispose()); this.ball.dispose(); this.fx.dispose(); this.rain?.dispose(); this.lamps?.dispose(); this.film?.dispose(); this.stadium.dispose(); this.env.dispose(); this.sun.shadow.dispose?.(); this.scene.clear(); }
+  dispose() { this.comet?.dispose(); this.players.forEach((p) => p.mesh.dispose()); this.ball.dispose(); this.fx.dispose(); this.rain?.dispose(); this.lamps?.dispose(); this.film?.dispose(); this.stadium.dispose(); this.env.dispose(); this.sun.shadow.dispose?.(); this.scene.clear(); }
 }
 const _q0 = new T.Quaternion(), _p = new T.Vector3(), _d = new T.Vector3(), _M = new T.Matrix4(), _s = {}, _aim = { ux: 1, uz: 0, x: 0, z: 0, d: 0 }, _ra = {};

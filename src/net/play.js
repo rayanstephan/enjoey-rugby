@@ -11,7 +11,7 @@ const remember = (code) => { try { const u = new URL(location.href); if (code) u
 const extra = {
   // A shared link opens the room straight away. Reloading the page comes back to it too.
   followLink() { const q = new URLSearchParams(location.search), c = cleanCode(q.get('join')); if (!canPlay()) return false; if (c.length === CODE_LENGTH) { this.joinRoom(c); return true; } if (q.has('friends')) { this.go('online'); return true; } return false; },
-  myStar() { return packStar(this.star, this.opts.star, levelNow()); },
+  myStar(ridiculous = !!this.star.ridiculous) { return packStar({ ...this.star, ridiculous }, this.opts.star, levelNow()); },
   line2room() { return (this.friends = new Friends({ room: (r) => this.onRoom(r), frame: (b) => this.onFrame(b), end: (why) => this.roomEnded(why), link: (up) => { if (up && this.game instanceof GuestGame) this.game.newHost(); if (this.screen === 'room' && this.mode === 'menu') this.go('room'); } })); },
   makeRoom() { this.roomNote = ''; this.go('joining'); this.line2room().make(this.myStar(), 0); },
   joinRoom(code) { this.roomNote = ''; this.go('joining'); this.line2room().join(code, this.myStar(), 1 + Math.floor(Math.random() * (NICKS.length - 1))); },
@@ -19,9 +19,9 @@ const extra = {
   leaveRoom() { this.friends?.leave(); this.friends = null; this.dropOnline(); this.go('online'); },
   roomEnded(why) { this.friends = null; this.dropOnline(); this.go('online', SORRY[why] ?? SORRY.bad); },
   // --- the room
-  roomSettings() { const o = this.opts; return cleanSettings(this.friends?.room?.settings ?? { format: o.format, rules: o.rules, half: o.half, difficulty: o.difficulty, weather: o.weather, clubs: [this.teams[0].id, this.teams[1].id] }); },
+  roomSettings() { const o = this.opts; return cleanSettings(this.friends?.room?.settings ?? { format: o.format, rules: o.rules, half: o.half, difficulty: o.difficulty, weather: o.weather, ridiculous: !!this.star.ridiculous, clubs: [this.teams[0].id, this.teams[1].id] }); },
   setRoom({ club, ...o }) { const s = { ...this.roomSettings(), ...o }; if (club) s.clubs = s.clubs.map((c, i) => (i === club[0] ? club[1] : c)); this.friends.room.settings = s; this.friends.say({ t: 'settings', settings: s }); },
-  startRoom() { const f = this.friends; f.say({ t: 'me', me: this.myStar() }); f.say({ t: 'start', go: makeGo(this.roomSettings(), { ...f.me, me: this.myStar() }) }); },
+  startRoom() { const f = this.friends, s = this.roomSettings(), me = this.myStar(s.ridiculous); f.say({ t: 'me', me }); f.say({ t: 'start', go: makeGo(s, { ...f.me, me }) }); },
   // --- news from the server
   async onRoom(r) {
     const f = this.friends; if (!f) return; remember(r.code);

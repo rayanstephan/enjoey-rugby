@@ -15,6 +15,7 @@ export const newBall = () => ({
   touched: null,              // team that got a hand to it before it was gathered
   tried: [],                  // players who have already had their go at this ball
   freeT: 0,
+  comet: null,                // Joey's full-power bomb in Ridiculous Mode (comet.js)
   phi: 0, tum: 0, spiral: false, tip: 0, // which way up it is: phi, its long axis above level, turning at tum rad/s; or a spiral, nose along its flight
 });
 

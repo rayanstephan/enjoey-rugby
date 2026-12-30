@@ -20,7 +20,7 @@ export function lineup(format, overall, seed, star = false) {
 }
 export const newMatch = (o = {}) => { const format = o.format ?? 13, seed = o.seed ?? 1; return createMatch({ format, rules: 'full', difficulty: 'medium', half: 120, humans: [], ...o, seed, lineups: o.lineups ?? [lineup(format, o.a ?? 80, seed * 2 + 1, true), lineup(format, o.b ?? 80, seed * 2 + 2)] }); };
 
-export const EVENTS = 'lock kickoff pass kick tackle break miss step ptb handover knockon forward scrum penalty sixagain try goal post bounce touch dead heldup sinbin back linebreak intercept loose fire siren half full golden whistle call catch play bunker drill'.split(' ');
+export const EVENTS = 'comet cometfall impact lock kickoff pass kick tackle break miss step ptb handover knockon forward scrum penalty sixagain try goal post bounce touch dead heldup sinbin back linebreak intercept loose fire siren half full golden whistle call catch play bunker drill'.split(' ');
 const LIMIT = { set: 9, play: 60, ruck: 8, scrum: 4, score: 6, bunker: 6, goalkick: 75, dead: 5, half: 6, full: 1e9 };
 
 // Buttons pressed at random, but the way a person would: hold a direction for a while, tap or hold a button.
@@ -84,7 +84,7 @@ export function playMatch(m, player = null) {
     for (const p of m.players) {
       if (!Number.isFinite(p.x + p.z + p.vx + p.vz + p.face + p.stamina + p.turbo + p.stride + p.lean + p.tx + p.tz)) bad('NaN in player ' + p.i);
       if (Math.abs(p.x) > X || Math.abs(p.z) > Z) bad(`player ${p.i} outside ${p.x} ${p.z}`);
-      if (Math.hypot(p.vx, p.vz) > 13) bad(`player ${p.i} too fast ${p.act?.type}`);
+      if (p.act?.type !== 'blasted' && Math.hypot(p.vx, p.vz) > 13) bad(`player ${p.i} too fast ${p.act?.type}`);
     }
     const b = m.ball;
     if (!Number.isFinite(b.x + b.y + b.z + b.vx + b.vy + b.vz + b.sx + b.sy + b.sz)) bad('NaN in ball');
