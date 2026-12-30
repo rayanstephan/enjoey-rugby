@@ -1,4 +1,5 @@
 // Shared by the tests: made-up teams, and a checker that watches a match for anything that should not happen.
+import { GOAL } from '../src/sim/constants.js';
 import { createMatch, step, emptyInput, FORMATIONS } from '../src/sim/index.js';
 
 export function rng(seed) { let s = seed | 0; return () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -19,7 +20,7 @@ export function lineup(format, overall, seed, star = false) {
 }
 export const newMatch = (o = {}) => { const format = o.format ?? 13, seed = o.seed ?? 1; return createMatch({ format, rules: 'full', difficulty: 'medium', half: 120, humans: [], ...o, seed, lineups: o.lineups ?? [lineup(format, o.a ?? 80, seed * 2 + 1, true), lineup(format, o.b ?? 80, seed * 2 + 2)] }); };
 
-export const EVENTS = 'kickoff pass kick tackle break miss step ptb handover knockon forward scrum penalty sixagain try goal post bounce touch dead heldup sinbin back linebreak intercept loose fire siren half full golden whistle call catch play bunker drill'.split(' ');
+export const EVENTS = 'lock kickoff pass kick tackle break miss step ptb handover knockon forward scrum penalty sixagain try goal post bounce touch dead heldup sinbin back linebreak intercept loose fire siren half full golden whistle call catch play bunker drill'.split(' ');
 const LIMIT = { set: 9, play: 60, ruck: 8, scrum: 4, score: 6, bunker: 6, goalkick: 75, dead: 5, half: 6, full: 1e9 };
 
 // Buttons pressed at random, but the way a person would: hold a direction for a while, tap or hold a button.
@@ -33,6 +34,8 @@ export function randomPlayer(seed) {
 }
 // Two people on one screen: each gets his own random buttons.
 export const randomPlayers = (seed) => { const a = randomPlayer(seed), b = randomPlayer(seed + 7); return (m) => [a(m), b(m)]; };
+// Kick at goal, two presses: in the middle of the green for the direction, then for the strength. off: how far from the middle, in halves of the green.
+export const goalPress = (m, off = 0) => { const g = m.goalKick, near = (v, a, b, w) => Math.abs(v - (a + b) / 2 - (off * (b - a)) / 2) < w; if (!g || g.stage !== 'aim' || !g.armed || g.down || g.wait > 0) return false; return g.charge < 0 ? near(g.aim, g.left, g.right, 0.017 / (GOAL.sweep[m.difficulty] * g.quick)) : near(g.power, g.need, g.sweet, 0.02); };
 // A child who loves running: straight at the line with the ball, nothing at all in defence.
 export const runnerPlayer = () => { const rest = emptyInput(), run = { ...emptyInput(), sprint: true }; return (m) => (m.ball.owner >= 0 && m.players[m.ball.owner].team === 0 && m.phase === 'play' ? { ...run, x: m.ends } : rest); };
 // A keen beginner: hunts the ball in defence without waiting for the ruck and tackles when close; runs, steps and passes in attack, kicks on the last.
@@ -43,7 +46,7 @@ export const keenPlayer = (seed) => {
     t = 6; i = emptyInput();
     const c = m.controllers[0], p = m.players[c.player], b = m.ball, k = m.players[b.owner];
     if (!p) return i;
-    if (m.phase === 'goalkick') { i.kick = m.goalKick.power < (m.goalKick.need + m.goalKick.sweet) / 2 - 0.05; if (m.goalKick.power === 0 && r() < 0.8) i.kick = false; t = 2; return i; }
+    if (m.phase === 'goalkick') { i.kick = goalPress(m, (r() - 0.5) * 0.25); t = 1; return i; }
     if (m.phase === 'set') { i.kick = (Math.floor(m.phaseT * 1.2) % 2) === 1; return i; }
     if (k?.team === 0 && k === p) {
       i.x = m.ends; i.z = (r() - 0.5) * 0.8; i.sprint = true;

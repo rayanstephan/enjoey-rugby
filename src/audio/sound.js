@@ -92,6 +92,7 @@ export class Sound {
       case 'knockon': this.thump(0.28, 200, 0.07); this.groan(0.35); blow = Math.max(blow, 0.16); break;
       case 'loose': this.thump(0.28, 200, 0.07); break;
       case 'linebreak': case 'intercept': if (this.real) this.shout('cheer', 0.55); else this.voice(0.6, 480, 760, 1.1); break;
+      case 'lock': this.play('kicks', { v: 0.22, rate: 1.5, len: 0.12 }); break;
       case 'post': this.ping(); this.ooh(0.5); break;
       case 'try': this.roar(); blow = 0.8; break;
       case 'goal': if (e.good) this.cheer(e.kind === 'field' ? 1.1 : 0.8); else this.groan(); break;

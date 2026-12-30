@@ -56,10 +56,12 @@ export function startGoalKick(m, { kind, team, x, z }) {
     ctrl: m.controllers.findIndex((c) => c.team === team), // the first controller on the side takes it, -1 for the computer
     dir: t.face, dist: L, need, sweet, speed: speedFor(L, P.barH), t: 0, charge: -1, armed: false, down: false, held: 0, drift: 0, fx, fz,
   };
-  // How far the wind will push the ball, in units of aim: the marker on the posts allows for it, except on hard.
-  if (human && m.difficulty !== 'hard') m.goalKick.drift = -aimFor(m, m.goalKick);
-  // A person does not start perfectly lined up on the harder levels.
-  if (human) m.goalKick.aim = { easy: 0, medium: 0.25, hard: 0.5 }[m.difficulty] * (rnd(m) < 0.5 ? -1 : 1);
+  if (human) {
+    const g = m.goalKick, w = P.postW / 2 - GOAL.edge, at = (s) => { let q = t.face - Math.atan2(gx - x, s * w - z); q = Math.atan2(Math.sin(q), Math.cos(q)); return q / GOAL.spread; };
+    g.drift = -aimFor(m, g); // how far the wind will push the ball, in units of aim: the green allows for it
+    const a = at(-1) - g.drift, b = at(1) - g.drift; g.left = clamp(Math.min(a, b), -1, 0.9); g.right = clamp(Math.max(a, b), -0.9, 1); // the green on the direction bar
+    g.quick = 1 - GOAL.far * clamp((L / P.ten - 1) / 3, 0, 1); g.swing = rnd(m) < 0.5 ? 0 : 2; g.aim = g.swing ? 1 : -1; g.wait = 0;
+  }
   if (kind === 'conversion' || kind === 'penalty') { m.stats[team].goalAttempts++; pst(m, t, 'goalAttempts'); }
   for (const c of m.controllers) { c.charge = -1; c.buffer = null; }
 }
@@ -70,22 +72,25 @@ export function runGoalKick(m, input) {
   g.t += DT;
   if (g.stage === 'aim') {
     if (g.human) {
-      // Two steps. Aim for as long as you like; press Kick, and the power runs up and down until it is pressed again.
-      // Holding the button and letting go works too. charge: seconds of power so far, in sweeps (-1 while aiming).
-      if (input) {
-        if (Math.abs(input.x) > 0.15 && g.charge < 0) g.aim = clamp(g.aim + input.x * DT * 0.75, -1, 1);
-        if (!input.kick) { if (g.down && g.charge >= 0 && g.held > 0.3) return strike(m, g); g.down = false; g.armed = true; }
-        else if (g.armed && !g.down) { g.down = true; g.held = 0; if (g.charge >= 0) return strike(m, g); g.charge = 0; }
-        else if (g.down) g.held += DT;
+      // Two bars, one press each. The direction marker runs left and right until Kick is pressed; then the power runs up and
+      // down until it is pressed again. charge: power so far, in sweeps (-1 while the direction is still moving).
+      const hit = !!input?.kick && g.armed && !g.down; g.down = !!input?.kick; if (input && !input.kick) g.armed = true;
+      if (g.charge < 0) {
+        g.swing += (2 * DT) / (GOAL.sweep[m.difficulty] * g.quick); const q = g.swing % 4; g.aim = q < 2 ? q - 1 : 3 - q;
+        if (hit) { g.charge = 0; g.wait = GOAL.wait; m.events.push({ type: 'lock', team: g.team }); }
+      } else if (g.wait > 0) g.wait -= DT; // a breath between the two, so a double tap does not waste the kick
+      else {
+        g.charge += DT / (GOAL.charge[m.difficulty] * g.quick); const q = g.charge % 2; g.power = q < 1 ? q : 2 - q;
+        if (hit) return strike(m, g);
       }
-      if (g.charge >= 0) { g.charge += DT / GOAL.charge; const q = g.charge % 2; g.power = q < 1 ? q : 2 - q; }
-      if (g.t > (m.drill ? DRILL.kickAuto : TIMES.goalHuman) && g.charge < 0) { g.power = (g.need + g.sweet) / 2; return strike(m, g, true); }
+      if (g.t > (m.drill ? DRILL.kickAuto : TIMES.goalHuman) + (g.charge < 0 ? 0 : 2)) { g.power = (g.need + g.sweet) / 2; return strike(m, g, true); }
     } else if (g.t > TIMES.goalCpu) {
-      g.aim = aimFor(m, g) * 0.85 + rndN(m) * 0.04 * levelOf(m, g.team).err;
+      g.aim = aimFor(m, g) * 0.85 + rndN(m) * 0.03 * levelOf(m, g.team).err;
       g.power = clamp((g.need + g.sweet) / 2 + rndN(m) * 0.08 * levelOf(m, g.team).err, 0.1, 1);
       return strike(m, g, true);
     }
-    g.dir = Math.atan2(g.fx, g.fz) - g.aim * GOAL.spread;
+    // He stands still while the marker runs, and lines himself up once the direction is set.
+    const to = g.charge < 0 ? 0 : g.aim; g.turn = (g.turn ?? 0) + (to - (g.turn ?? 0)) * Math.min(1, DT * 9); g.dir = Math.atan2(g.fx, g.fz) - g.turn * GOAL.spread;
     p.face = g.dir; place(p, g, GOAL.runUp, 0.9);
   } else if (g.stage === 'run') {
     const k = clamp(g.t / GOAL.hit, 0, 1), e = k * k * (3 - 2 * k);
@@ -96,10 +101,15 @@ export function runGoalKick(m, input) {
     if (g.t > 5 || (g.good === null && passed(m, g))) finish(m, g, false);
   } else if (g.t > TIMES.goalDone) afterGoalKick(m, g);
 }
-// Where the aim should go to allow for the wind, -1..1.
+// Where the aim should go to allow for the wind, -1..1: the kick is flown through it, and the aim turned by as much as it drifted.
 function aimFor(m, g) {
-  const T = g.dist / (speedOf(g, g.need + 0.1) * 0.7);
-  return clamp(-(0.5 * BALL.wind * g.wind * T * T) / g.dist / GOAL.spread, -1, 1);
+  const v = speedOf(g, (g.need + g.sweet) / 2), h = Math.cos(GOAL.elev) * v; let a = 0;
+  for (let k = 0; k < 3; k++) {
+    const d = Math.atan2(g.fx, g.fz) - a, b = { x: 0, y: BALL_R, z: 0, vx: Math.sin(d) * h, vy: Math.sin(GOAL.elev) * v, vz: Math.cos(d) * h, sx: 0, sy: 0, sz: 0, kick: true };
+    for (let i = 0; i < 300 && b.x * g.fx + b.z * g.fz < g.dist; i++) { flyBall(b, 1 / 60, m.wind); if (b.y <= BALL_R + 0.01) break; }
+    a += Math.atan2(b.x * -g.fz + b.z * g.fx, b.x * g.fx + b.z * g.fz) * -1;
+  }
+  return clamp(a / GOAL.spread, -1, 1);
 }
 function place(p, g, back, side, run = false) {
   const fx = Math.sin(g.dir), fz = Math.cos(g.dir), x = g.x - fx * back - -fz * side * (p.left ? -1 : 1), z = g.z - fz * back - fx * side * (p.left ? -1 : 1);
@@ -110,7 +120,7 @@ function place(p, g, back, side, run = false) {
 function strike(m, g, auto = false) {
   const p = m.players[g.taker];
   g.auto = auto;
-  if (!g.human) { g.dir = Math.atan2(g.fx, g.fz) - g.aim * GOAL.spread; }
+  g.dir = Math.atan2(g.fx, g.fz) - g.aim * GOAL.spread;
   g.stage = 'run'; g.t = 0; g.charge = -1; g.why = auto ? '' : g.power < g.need ? 'Not enough power' : g.power > g.sweet + 0.02 ? 'Too much power' : '';
   p.act = { type: 'place', t: 0, dur: GOAL.hit + 0.6, hit: GOAL.hit, power: g.power };
 }
@@ -119,8 +129,8 @@ function launch(m, g, p) {
   const b = m.ball, lv = levelOf(m, g.team), help = HELP[m.difficulty];
   const skill = clamp((112 - p.r.kic) / 40, 0.3, 1.7), over = Math.max(0, g.power - g.sweet) * 4;
   const err = GOAL.miss * skill * (0.55 + g.dist / 70) * (g.human && !g.auto ? help.err * 0.7 : lv.err) * (1 + over) * (m.weather === 'rain' ? 1.15 : 1);
-  // Power in the green goes where it was aimed: always on easy, very nearly on medium.
-  const sure = g.human && !g.auto && g.power >= g.need && g.power <= g.sweet ? { easy: 0, medium: 0.12, hard: 0.5 }[m.difficulty] : 1;
+  // Power in the green goes where it was aimed: always on easy, very nearly on the others: the bars are the test, not luck.
+  const sure = g.human && !g.auto && g.power >= g.need && g.power <= g.sweet ? { easy: 0, medium: 0.07, hard: 0.12 }[m.difficulty] : 1;
   const a = g.dir + rndN(m) * err * sure, v = speedOf(g, g.power) * (1 + rndN(m) * 0.012 * skill * sure), h = Math.cos(GOAL.elev) * v;
   Object.assign(b, { vx: Math.sin(a) * h, vy: Math.sin(GOAL.elev) * v, vz: Math.cos(a) * h, sx: Math.cos(a) * 20, sz: -Math.sin(a) * 20, sy: 0, spiral: false, phi: Math.PI / 2, tum: BALL.tumble.place });
   b.kick = { by: p.i, team: g.team, kind: 'place', t: 0, x: g.x, z: g.z, bounced: 0, restart: 'goal', opp: false };
@@ -137,7 +147,7 @@ export function finish(m, g, good) {
   const pts = POINTS[g.kind];
   g.good = good; g.stage = 'done'; g.t = 0;
   if (good) { m.stats[g.team].goals++; pst(m, m.players[g.taker], 'goals'); addScore(m, g.team, g.kind, pts, g.taker); if (g.kind === 'penalty') brokenStreak(m, g.team); }
-  m.events.push({ type: 'goal', team: g.team, p: g.taker, kind: g.kind, pts: good ? pts : 0, good, why: good || !g.human ? '' : g.why || (Math.abs(g.aim + g.drift) > 0.02 ? 'Off target' : ''), score: [...m.score] });
+  m.events.push({ type: 'goal', team: g.team, p: g.taker, kind: g.kind, pts: good ? pts : 0, good, why: good || !g.human ? '' : g.why || (g.aim < g.left ? 'Wide to the left' : g.aim > g.right ? 'Wide to the right' : 'Off target'), score: [...m.score] });
   call(m, good ? 'goal' : 'nogoal', g.team, good ? (g.kind === 'conversion' ? 'CONVERTED' : 'PENALTY GOAL') : 'NO GOAL');
 }
 function afterGoalKick(m, g) {

@@ -15,7 +15,7 @@ export class Hud {
     this.infoOf = infoOf; this.kits = kits; this.sides = teams.map((t, i) => { const k = kits[i]; return h('span.side', h('i', { style: { background: `linear-gradient(90deg, ${k.shirt} 50%, ${k.pattern === 'plain' ? k.shorts : k.shirt2} 50%)` } }), t.short); });
     this.score = h('b.nums', '0 – 0'); this.clock = h('span.clock', '1′'); this.count = h('div.count'); this.cap = h('div.caption', { role: 'status' });
     this.name = h('strong'); this.stam = h('i'); this.turbo = h('i'); this.turboBar = h('div.turbo', this.turbo); this.power = h('div.power', h('i')); this.banner = h('div.banner'); this.flash = h('div.flash'); this.hint = h('div.hint');
-    this.kick = { what: h('strong'), far: h('span'), wind: h('b'), zone: h('u'), fill: h('i'), tip: h('small'), step: h('em') }; const K = this.kick; this.kickBox = h('div.kickpanel', h('div.kicktop', K.what, K.far, K.wind), K.step, K.meter = h('div.meter', K.zone, K.fill), K.tip);
+    this.kick = { what: h('strong'), far: h('span'), wind: h('b'), zone: h('u'), fill: h('i'), tip: h('small'), step: h('em') }; const K = this.kick; this.kickBox = h('div.kickpanel', h('div.kicktop', K.what, K.far, K.wind), K.step, K.way = h('div.meter.way', K.lane = h('u'), K.mark = h('i')), K.meter = h('div.meter.pow', K.zone, K.fill), K.tip);
     this.who = h('div.who', this.name, h('div.stam', this.stam), this.turboBar, this.power);
     this.name2 = h('strong'); this.who2 = h('div.who2', this.name2); this.two = humans > 1; this.who2.classList.toggle('on', this.two);
     this.replayTag = h('div.replaytag', 'REPLAY'); this.bkCheck = h('span'); this.bkCall = h('span'); this.bkVerdict = h('strong.verdict'); this.bunkerBox = h('div.bunker', h('b', 'THE BUNKER'), this.bkCheck, this.bkCall, this.bkVerdict);
@@ -82,7 +82,7 @@ export class Hud {
   }
   goalKick(m) {
     const g = m.phase === 'goalkick' ? m.goalKick : null, on = !!g?.human && (g.stage === 'aim' || g.stage === 'run'), K = this.kick;
-    this.put('g', on, (v) => { this.kickBox.classList.toggle('on', v); }); this.put('gw0', m.phase === 'goalkick', (v) => { this.who.classList.toggle('off', v); }); if (!on) return;
+    this.put('g', on, (v) => { this.kickBox.classList.toggle('on', v); this.el.classList.toggle('kicking', !!v); }); this.put('gw0', m.phase === 'goalkick', (v) => { this.who.classList.toggle('off', v); }); if (!on) return;
     const pl = this.two ? ` (P${(g.ctrl ?? 0) + 1})` : ''; // which player takes it, when two play
     this.put('gk', g.kind + pl, () => { K.what.textContent = (g.kind === 'penalty' ? 'Penalty kick' : 'Conversion') + pl; });
     this.put('gd', Math.round((Math.hypot(m.pitch.length / 2 - Math.abs(g.x), g.z) * 10) / m.pitch.ten), (v) => { K.far.textContent = `${v} m`; }); // the same metres as the painted lines
@@ -90,10 +90,11 @@ export class Hud {
     const a = g.need ?? 0.72, b = g.sweet ?? a + 0.2; // enough to clear the bar, up to where it starts to spray
     this.put('gz', a + ',' + b, () => { K.zone.style.left = a * 100 + '%'; K.zone.style.width = (b - a) * 100 + '%'; });
     this.put('gp', Math.round(Math.min(1, g.power || 0) * 100), (v) => { K.fill.style.width = v + '%'; });
-    const st = g.stage !== 'aim' ? 'go' : g.charge >= 0 ? 'power' : g.on ? 'good' : 'aim';
+    if (g.left !== undefined) { this.put('gl', g.left + ',' + g.right, () => { K.lane.style.left = (g.left + 1) * 50 + '%'; K.lane.style.width = (g.right - g.left) * 50 + '%'; }); this.put('gm', Math.round((g.aim + 1) * 250) / 5, (v) => { K.mark.style.left = v + '%'; }); }
+    const good = g.aim >= g.left && g.aim <= g.right, st = g.stage !== 'aim' ? 'go' : g.charge >= 0 ? (good ? 'power' : 'wide') : 'aim';
     this.put('gt', st, (v) => {
-      this.kickBox.classList.toggle('aiming', v === 'aim' || v === 'good'); K.step.textContent = { aim: '1. Aim', good: '1. Aim: on target!', power: '2. Power', go: 'Here it goes…' }[v];
-      K.tip.textContent = { aim: 'Move left or right until the arrow turns green.', good: 'Now press Kick to set your power.', power: 'Press Kick again when the bar is in the green.', go: '' }[v];
+      this.kickBox.classList.toggle('aiming', v === 'aim'); this.kickBox.classList.toggle('powering', v !== 'aim'); K.step.textContent = { aim: '1. Direction', power: '2. Strength', wide: '2. Strength', go: 'Here it goes…' }[v];
+      K.tip.textContent = { aim: 'Press Kick when the marker is in the green.', power: 'Good line! Press Kick again in the green.', wide: 'That line is wide. Press Kick again in the green.', go: '' }[v];
     });
   }
   // The bunker panel: what is being checked, the on-field call, then the verdict in green or red for the rest of the phase.

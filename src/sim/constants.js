@@ -79,6 +79,10 @@ export const sized = (g = 1) => { if (g === 1) return LIFE; const b = (g - 1) / 
 // The power meter: `need` is where the kick starts to clear the bar, `sweet` where it starts to be over-hit.
 // Goal kicks. aim -1..1 turns the kick by up to `spread` either side of the middle of the posts.
 export const GOAL = {
-  spread: 0.24, charge: 1.2, runUp: 3.1, hit: 0.62, elev: 0.68, miss: 0.16,
-  zone: { easy: [0.5, 0.86], medium: [0.55, 0.81], hard: [0.6, 0.77] },
+  // A person's kick is two bars. sweep: seconds for the direction marker to cross its bar once; charge: seconds for the
+  // power to fill once. Both get quicker the further out the kick is (`far`: how much quicker from 40 m or more).
+  sweep: { easy: 1.5, medium: 1, hard: 0.78 }, charge: { easy: 1.2, medium: 0.95, hard: 0.75 }, far: 0.25, wait: 0.3,
+  edge: 0.45, // metres inside each post where the green on the direction bar stops
+  spread: 0.32, runUp: 3.1, hit: 0.62, elev: 0.68, miss: 0.16,
+  zone: { easy: [0.55, 0.83], medium: [0.6, 0.8], hard: [0.63, 0.76] },
 };

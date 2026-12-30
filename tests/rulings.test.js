@@ -1,7 +1,7 @@
 // The referee's key decisions, one at a time. Run: node tests/rulings.test.js
 import assert from 'node:assert/strict';
 import { step, emptyInput, clockMinute, dirOf } from '../src/sim/index.js';
-import { newMatch, lineup, playMatch } from './helpers.js';
+import { newMatch, lineup, playMatch, goalPress } from './helpers.js';
 import { newSet, countTackle, penalty, scoreTry } from '../src/sim/rules.js';
 import { wrapUp } from '../src/sim/ruck.js';
 import { gather, looseBall, runAction, startTackle } from '../src/sim/actions.js';
@@ -209,20 +209,18 @@ test('offside tackle: six again past the 40, a penalty before it', () => {
     assert.equal(got.type, want); assert.equal(got.team, 0); if (want === 'sixagain') assert.equal(m.set.tackle, 0); break;
   }
 });
-test('a person can take a goal kick: aim, hold, let go in the zone', () => {
-  let good = 0;
-  for (let s = 1; s <= 30; s++) {
-    const m = newMatch({ seed: s, difficulty: 'easy', humans: [{ team: 0 }] }); startGoalKick(m, { kind: 'conversion', team: 0, x: 30, z: 5 });
-    const g = m.goalKick, i = emptyInput(); assert(g.human); assert(m.players[g.taker].star);
-    let held = 0;
-    for (let t = 0; t < 700 && g.good === null; t++) { i.kick = t > 20 && g.power < (g.need + g.sweet) / 2 && g.stage === 'aim'; if (i.kick) held++; step(m, [i]); }
-    assert(held > 40 && held < 65, 'held ' + held); if (g.good) good++;
+test('a kick at goal is two presses: the green on both bars goes over, off the green does not', () => {
+  const run = (seed, difficulty, x, z, o1, o2) => { const m = newMatch({ seed, difficulty, humans: [{ team: 0 }] }); startGoalKick(m, { kind: 'conversion', team: 0, x, z }); const g = m.goalKick; assert(g.human && m.players[g.taker].star);
+    for (let t = 0; t < 2400 && g.good === null; t++) { const i = emptyInput(); i.kick = goalPress(m, g.charge < 0 ? o1 : o2); step(m, [i]); } return g; };
+  for (const d of ['easy', 'medium', 'hard']) for (const [x, z] of [[30, 5], [14, -26], [8, 30]]) {
+    let mid = 0, edge = 0, wide = 0, weak = 0; for (let s = 1; s <= 20; s++) { mid += run(s, d, x, z, 0, 0).good; edge += run(s, d, x, z, s % 2 ? 0.5 : -0.5, 0).good; const w = run(s, d, x, z, s % 2 ? 2.2 : -2.2, 0); wide += w.good; weak += run(s, d, x, z, 0, -4).good; }
+    assert(mid >= 19, `${d} ${x},${z} middle ${mid}`); assert(edge >= 14, `${d} ${x},${z} edge ${edge}`); assert(wide <= 1, `${d} ${x},${z} wide ${wide}`); assert(weak <= 1, `${d} ${x},${z} weak ${weak}`);
   }
-  assert(good >= 22, 'only ' + good + ' of 30');
 });
-test('aiming right goes to the right of the kicker', () => {
-  const at = (x) => { const m = newMatch({ seed: 3, rules: 'arcade', humans: [{ team: 0 }] }); startGoalKick(m, { kind: 'conversion', team: 0, x: 20, z: 0 }); const g = m.goalKick, i = { ...emptyInput(), x }; for (let t = 0; t < 40; t++) step(m, [i]); i.x = 0; i.kick = true; while (g.power < 0.65) step(m, [i]); i.kick = false; while (g.stage !== 'fly') step(m, [i]); return m.ball.vz * dirOf(m, 0); };
+test('the direction bar: pressed on the right it goes to the right of the kicker, and the bars get harder', () => {
+  const at = (side) => { const m = newMatch({ seed: 3, rules: 'arcade', humans: [{ team: 0 }] }); startGoalKick(m, { kind: 'conversion', team: 0, x: 20, z: 0 }); const g = m.goalKick; for (let t = 0; t < 900 && g.stage !== 'fly'; t++) { const i = emptyInput(); i.kick = g.charge < 0 ? t > 5 && g.aim * side > 0.7 : goalPress(m); step(m, [i]); } return m.ball.vz * dirOf(m, 0); };
   assert(at(1) > 1); assert(at(-1) < -1);
+  const wide = (x, z) => { const m = newMatch({ seed: 3, humans: [{ team: 0 }] }); startGoalKick(m, { kind: 'conversion', team: 0, x, z }); return m.goalKick; }, a = wide(35, 0), b = wide(12, 28); assert(b.right - b.left < (a.right - a.left) / 2); assert(b.quick < a.quick);
 });
 test('every number in the match state is a number, from the first step to the last', () => {
   const m = newMatch({ rules: 'full', humans: [{ team: 0 }] });
@@ -414,11 +412,11 @@ function playDrill(m, input = () => emptyInput()) {
 test('every drill with no input reaches full by itself, each round judged once, and scores nothing', () => {
   for (const kind of DRILLS) { const r = playDrill(drillMatch(kind)); assert(r.steps < 60 * 95, kind); assert.equal(r.ok, 0, kind + ' scored with no input'); }
 });
-test('goal kick drill: aiming straight and releasing in the green zone scores some', () => {
+test('goal kick drill: pressing in the green on both bars scores some', () => {
   let ok = 0;
   for (const seed of [1, 2, 3]) ok += playDrill(drillMatch('goalkick', seed, 'easy'), (q) => {
     const g = q.goalKick, i = emptyInput();
-    if (g && g.stage === 'aim') i.kick = g.armed && g.power < (g.need + g.sweet) / 2;
+    i.kick = goalPress(q);
     return i;
   }).ok;
   assert(ok >= 1, 'no goal from the green zone');

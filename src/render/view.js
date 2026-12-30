@@ -13,7 +13,7 @@ import { BALL } from '../sim/movement.js';
 const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ease = (k, dt) => 1 - Math.exp(-dt * k);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const REST = 0.13;            // height of the ball's centre in the match state when it lies on the grass (sim BALL_R)
-export const AIM_ANGLE = 0.24; // radians off the middle of the posts at goalKick.aim = 1 (sim GOAL.spread)
+export const AIM_ANGLE = 0.32; // radians off the middle of the posts at goalKick.aim = 1 (sim GOAL.spread)
 const REC = 360, ACT_KEYS = ['type', 't', 'dur', 'kind', 'side', 'hit', 'power', 'fall', 'high', 'big', 'style', 'made', 'ptb', 'lock', 'on', 'back', 'second']; // replay: 6 s at 60 steps a second
 const copyAct = (a, d) => { for (const k of ACT_KEYS) d[k] = a[k]; return d; };
 
@@ -215,7 +215,7 @@ export class MatchView {
     B.scale.setScalar(size);
     if (own >= 0) { const turn = this.players[own].anim.socket(_p, _d, B.lift() * size); B.aim(_d, turn, 1); B.position.copy(_p); } // in the hands, as live
     else { const q = f < 0.5 ? ba : bb; B.position.set(bx, by, bz); B.quaternion.set(q[3], q[4], q[5], q[6]); }
-    for (const mk of this.marks) mk.visible = false; this.under.position.set(B.position.x, 0.02, B.position.z); this.under.visible = own < 0;
+    for (const mk of this.marks) mk.visible = false; this.under.position.set(B.position.x, 0.02, B.position.z); this.under.visible = own < 0; { const S = BALL.shadow, hi = Math.min(Math.max(0, B.position.y - 0.1), S.gone); this.under.scale.setScalar(S.size + S.grow * hi); this.under.material.opacity = S.dark * Math.max(0.12, 1 - hi / S.gone); }
     this.stadium.update(dt, this.joy, this.hit); this.fx.update(dt); this.rain?.update(dt, this.focus.x, this.focus.z + 8);
     this.show(dt, false);
   }
@@ -306,7 +306,7 @@ export class MatchView {
     // Kick at goal: an arrow on the grass, longer as the power fills, and a pointer hanging over the bar.
     const aim = k && (k.stage === 'aim' || k.stage === 'run'); this.arrow.visible = this.mark.visible = !!aim;
     if (aim) {
-      const at = this.aimAt(k, (k.aim ?? 0) + (k.drift ?? 0)), on = Math.abs(at.z) < m.pitch.postW / 2 - 0.35, L = 3.2 + 4.5 * (k.power ?? 0); this.arrow.position.set(k.x + at.ux * 0.45, 0.03, k.z + at.uz * 0.45); this.arrow.rotation.y = Math.atan2(at.ux, at.uz); this.arrow.scale.set(1, 1, L);
+      const at = this.aimAt(k, (k.aim ?? 0) + (k.drift ?? 0)), on = k.left === undefined ? Math.abs(at.z) < m.pitch.postW / 2 - 0.35 : k.aim >= k.left && k.aim <= k.right, L = 3.2 + 4.5 * (k.power ?? 0); this.arrow.position.set(k.x + at.ux * 0.45, 0.03, k.z + at.uz * 0.45); this.arrow.rotation.y = Math.atan2(at.ux, at.uz); this.arrow.scale.set(1, 1, L);
       this.arrow.material.color.set(on ? '#3ee07a' : '#ff6a4a'); this.mark.material.color.set(on ? '#3ee07a' : '#ff6a4a'); k.on = on; // green: between the posts. Seen by the kick panel too.
       const s = clamp(at.d / 34, 0.4, 1.5); this.mark.position.set(at.x, m.pitch.barH + 2.1 * s + Math.sin(now / 240) * 0.12, at.z); this.mark.scale.setScalar(s); this.mark.rotation.y += dt * 2;
     }
