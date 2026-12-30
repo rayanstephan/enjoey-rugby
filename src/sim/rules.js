@@ -455,6 +455,7 @@ export function runHalf(m) {
   kickOff(m, other(m.firstKick));
 }
 export function runClock(m, dt) {
+  if (m.ball.comet) return; // the clock waits for a ball that is flying round the world
   m.time += dt; runBin(m, dt);
   const limit = m.period > 2 ? m.half / 4 : m.half;
   if (!m.siren && m.time >= limit) { m.siren = true; m.events.push({ type: 'siren' }); }

@@ -95,7 +95,8 @@ export class Sound {
       case 'loose': this.thump(0.28, 200, 0.07); break;
       case 'linebreak': case 'intercept': if (this.real) this.shout('cheer', 0.55); else this.voice(0.6, 480, 760, 1.1); break;
       case 'comet': this.whoosh(300, 2600, 1.6, 0.5); this.ooh(0.8); break;
-      case 'cometfall': this.whoosh(2800, 160, 1.45, 0.75); break;
+      case 'cometspace': this.whoosh(90, 210, 2.4, 0.3); setTimeout(() => this.whoosh(210, 90, 2.5, 0.3), 2400); break;
+      case 'cometfall': this.whoosh(2800, 160, 1.6, 0.75); break;
       case 'impact': this.play('boom', { v: 1 }); this.thump(1, 46, 0.9); this.thump(0.8, 90, 0.4); this.hiss(0.6, 300, 1.1); this.hiss(0.35, 1400, 0.5); if (e.gone.length) this.roar(); else this.ooh(1); break;
       case 'lock': this.play('kicks', { v: 0.22, rate: 1.5, len: 0.12 }); break;
       case 'post': this.ping(); this.ooh(0.5); break;

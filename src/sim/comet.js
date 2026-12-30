@@ -1,4 +1,4 @@
-// RIDICULOUS MODE: Joey's bomb at full power. It goes 200 metres up, hangs there, and comes down like a comet: it breaks the ground, whoever is
+// RIDICULOUS MODE: Joey's bomb at full power. It leaves the stadium, flies once round the whole Earth (render/globe.js) and comes down like a comet: it breaks the ground, whoever is
 // under it is blasted out of the stadium, and whoever is near is knocked flat. Only when the match was made with `ridiculous`; everything
 // here is plain data, so friends online see the same. All its numbers are here.
 import { BALL_R, DT } from './constants.js';
@@ -7,8 +7,8 @@ import { fit } from './kicks.js';
 
 export const COMET = {
   power: 0.94,             // how full the Bomb button's bar has to be, 0 to 1
-  high: 200,               // metres
-  up: 2.4, hang: 0.5, down: 1.4, // seconds: rising, at the top, falling
+  top: 1200, high: 200,    // metres: how high it is when it disappears into the clouds, and when it is seen again coming down
+  up: 1.7, space: 5.2, down: 1.6, // seconds: rising, round the Earth, falling. The match clock stands still meanwhile
   over: 0.4,               // how much of the way across is done at the top; the rest it falls along, so it comes in at a slant
   hit: 2.6, near: 8,       // metres from the middle: blasted away, knocked down
   fly: 1.5,                // seconds a blasted player is seen flying
@@ -16,11 +16,14 @@ export const COMET = {
   least: { 7: 4, 9: 6, 13: 8 }, // a side never has fewer than this left; the others are only knocked down
   craters: 8,              // most holes in the ground at once
 };
-export const flightTime = COMET.up + COMET.hang + COMET.down;
+export const flightTime = COMET.up + COMET.space + COMET.down;
+// How much of the lap round the Earth is done, 0 to 1, or -1 when it is not up there.
+export const lapOf = (t) => (t >= COMET.up && t < COMET.up + COMET.space ? (t - COMET.up) / COMET.space : -1);
 
 const at = (c, t) => {
-  const { up, hang, down, high, over } = COMET, u = clamp(t / up, 0, 1), w = clamp((t - up - hang) / down, 0, 1), s = over * clamp(t / (up + hang), 0, 1) + (1 - over) * w * w;
-  return { x: c.x0 + (c.x - c.x0) * s, y: w > 0 ? Math.max(BALL_R, high * (1 - w * w)) : c.y0 + (high - c.y0) * (1 - (1 - u) ** 2.2), z: c.z0 + (c.z - c.z0) * s };
+  const { up, space, down, high, top, over } = COMET, u = clamp(t / up, 0, 1), w = clamp((t - up - space) / down, 0, 1), s = over * u + (1 - over) * w * w;
+  // Going up it is always faster: every moment so many times higher than the last, which is what makes the ground shrink away evenly.
+  return { x: c.x0 + (c.x - c.x0) * s, y: t >= up + space ? Math.max(BALL_R, high * (1 - w * w)) : c.y0 * Math.pow(top / c.y0, 1 - (1 - u) ** 1.7), z: c.z0 + (c.z - c.z0) * s };
 };
 
 export const isComet = (m, p, o) => !!m.ridiculous && o.kind === 'bomb' && !o.restart && p.star && (o.power ?? 0) >= COMET.power;
@@ -35,8 +38,9 @@ export function predictComet(b) { const c = b.comet, out = []; for (let t = c.t;
 
 export function runComet(m) {
   const b = m.ball, c = b.comet; c.t += DT; b.freeT = 0; if (b.kick) b.kick.t += DT;
-  const q = at(c, c.t); b.vx = (q.x - b.x) / DT; b.vy = (q.y - b.y) / DT; b.vz = (q.z - b.z) / DT; b.x = q.x; b.y = q.y; b.z = q.z; b.phi += b.tum * DT;
-  if (!c.falling && c.t > COMET.up + COMET.hang) { c.falling = true; m.events.push({ type: 'cometfall' }); }
+  const was = lapOf(c.t - DT) >= 0, now = lapOf(c.t) >= 0, q = at(c, c.t), k = now || was ? 0 : 1 / DT; b.vx = (q.x - b.x) * k; b.vy = (q.y - b.y) * k; b.vz = (q.z - b.z) * k; b.x = q.x; b.y = q.y; b.z = q.z; b.phi += b.tum * DT;
+  if (now && !was) m.events.push({ type: 'cometspace' });
+  if (!c.falling && c.t >= COMET.up + COMET.space) { c.falling = true; m.events.push({ type: 'cometfall' }); }
   if (c.t >= flightTime) impact(m, c);
 }
 

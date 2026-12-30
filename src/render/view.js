@@ -167,6 +167,7 @@ export class MatchView {
   show(dt, cut) {
     const f = this.film;
     if (f?.on && dt > 0) { const s = (this.slow ??= { n: 0, t: 0 }); if (s.n < 240) { s.n++; s.t += dt; if (s.n === 240 && s.t / 240 > 1 / 40) { f.on = false; this.r.film = false; } } }
+    const far = this.comet?.away; if (far) { if (f) f.render(far.scene, far.cam, dt, true); else this.r.render(far.scene, far.cam); return; } // the comet bomb is on its way round the Earth
     if (f) f.render(this.scene, this.cam, dt, cut); else this.r.render(this.scene, this.cam);
   }
 

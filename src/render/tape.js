@@ -41,7 +41,7 @@ export class Tape {
       d[k++] = G?.L.x ?? 0; d[k++] = G?.L.y ?? 0; d[k++] = G?.R.x ?? 0; d[k++] = G?.R.y ?? 0; k += 2;
       for (const B of this.bones[i]) { B.quaternion.toArray(d, k); k += 4; }
     });
-    this.frames.push({ t: this.now, d, cut: !last || this.cut, joy: v.joy, near: v.stadium.near.visible, hit: v.hit && { ...v.hit } }); this.cut = false;
+    this.frames.push({ t: this.now, d, cut: !last || this.cut, joy: v.joy, sky: m.ball.comet?.t, near: v.stadium.near.visible, hit: v.hit && { ...v.hit } }); this.cut = false;
   }
 
   // Start from a little before the last try, or else from ten seconds ago.
@@ -71,7 +71,7 @@ export class Tape {
       if (H) { H.L.x = lerp(a[k], b[k], w); H.L.y = lerp(a[k + 1], b[k + 1], w); H.R.x = lerp(a[k + 2], b[k + 2], w); H.R.y = lerp(a[k + 3], b[k + 3], w); } k += 6;
       for (const B of this.bones[i]) { turn(B.quaternion, a, b, k, w); k += 4; }
     });
-    v.comet?.again(); v.lamps?.update(v.players); for (const m of v.marks) m.visible = false;
+    v.comet?.again(f.sky === undefined ? -1 : f.sky + (g.sky > f.sky ? (g.sky - f.sky) * u : 0)); v.lamps?.update(v.players); for (const m of v.marks) m.visible = false;
     const c = v.cam; v.stadium.near.visible = !!v.free || f.near;
     if (v.free) v.free.place(v); else { const w = mid(c.position, 8, 2.5); turn(c.quaternion, a, b, 11, w); c.fov = lerp(a[15], b[15], w); c.updateProjectionMatrix(); v.lensW = 0; mid(v.sun.position, 16, 2.5); mid(v.sun.target.position, 19, 2.5); }
     v.stadium.update(this.running ? real * this.speed : 0, f.joy, f.hit && { ...f.hit, age: f.hit.age + this.t - f.t }); v.fx.update(dt || 1e-4); v.rain?.update(this.running ? real * this.speed : 0, c.position.x, c.position.z);

@@ -206,3 +206,4 @@ input.code, .sharelink { min-width: 0; font: 800 26px/1 ui-monospace, Menlo, Con
 .comet #touch, .comet .who { opacity: .22; transition: opacity .3s; } /* all eyes on the sky */
 @media (max-height: 480px) { .comet .flash { top: auto; bottom: 14px; } }
 @media (max-height: 480px) and (min-width: 560px) { .mids .mid.ridiculous { grid-column: 2 / -1; } }
+.space #touch, .space .who, .space .lookbtn { opacity: 0; }
