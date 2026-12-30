@@ -150,5 +150,5 @@ function dropGoal(m, p, e) {
   b.tum = BALL.tumble.drop; b.phi = Math.PI / 2; b.blockT = 0.9; b.kick = from;
   for (const q of m.players) if (q.team === p.team && q !== p) q.onside = (q.x - b.x) * d < 0.8;
   m.stats[p.team].kicks++;
-  m.events.push({ type: 'kick', p: p.i, kind: 'drop', power: clamp(L / 45, 0.3, 1) });
+  m.events.push({ type: 'kick', p: p.i, kind: 'drop', power: clamp(L / 45, 0.3, 1), wild: m.ridiculous });
 }

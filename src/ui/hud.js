@@ -43,6 +43,9 @@ export class Hud {
         case 'try': { const as = e.assist >= 0 ? this.infoOf(e.assist) : null; this.big(3.4, badge(this.teams[e.team], 74), h('div', h('b', 'TRY!'), h('strong', p ? `${p.n}  ${p.name}` : teamName(this.teams[e.team])), as && h('small', `Set up by ${as.name}`))); break; }
         case 'goal': { const k = { conversion: 'Conversion', penalty: 'Penalty goal', field: 'Field goal' }[e.kind] ?? 'Goal'; if (e.good) this.call(`${k}!`, `${p?.name ?? ''}  +${e.pts}`, e.team, 'good', 2.2); else this.call(`${k} missed`, e.why || p?.name, e.team, 'bad', 1.8); break; }
         case 'comet': this.call('Comet bomb!', 'Once round the world', e.team, 'hot', 2.2); break;
+        case 'mars': this.queue = []; this.flashT = 0; this.call('Big hit!', `${this.infoOf(e.on)?.name.split(' ').at(-1) ?? ''} is off to Mars`, e.team, 'hot', 2.4); break;
+        case 'marsback': this.queue = []; this.flashT = 0; this.call('Knocked out!', `${this.infoOf(e.p)?.name.split(' ').at(-1) ?? ''} is back from Mars`, m.players[e.by].team, 'hot', 2.4); break;
+        case 'slam': this.call('Slam it down!', p?.name, e.team, 'hot', 1.5); break;
         case 'impact': { const names = e.gone.map((i) => this.infoOf(i)?.name.split(' ').at(-1)).filter(Boolean); this.queue = []; this.flashT = 0; this.call(e.gone.length ? 'Blasted away!' : 'Boom!', names.length ? names.join(', ') : e.down.length ? 'Knocked off their feet' : 'Nobody under it', e.team, 'hot', 2.6); break; }
         case 'penalty': this.call('Penalty', [this.why(e.why), ball(e.team)].filter(Boolean).join('. '), e.team, 'warn', 1.9); break;
         case 'sixagain': this.call('Six again', this.nick(e.team), e.team, 'good', 1.4); break;
@@ -112,7 +115,7 @@ export class Hud {
     if (m.drill) { const d = m.drill, key = d.kind + d.round + this.dr.join(); this.put('dr', key, () => { const dd = drillOf(d.kind); this.drillName.textContent = dd?.name ?? 'Drill'; this.drillRound.textContent = `Round ${Math.max(1, d.round)} of ${d.of}`; this.dots.replaceChildren(...Array.from({ length: d.of }, (_, i) => h('i' + (this.dr[i] ? '.' + this.dr[i] : '') + (i === d.round - 1 && !this.dr[i] ? '.now' : '')))); }); }
     this.tackles(m); this.goalKick(m); this.tickBanners(dt);
     if (this.two) { const c2 = m.controllers[1], i2 = c2?.player ?? -1, q2 = i2 >= 0 ? this.infoOf(i2) : null; this.put('n2', q2 ? `P2  ${q2.n}  ${q2.name}` : '', (v) => { this.name2.textContent = v; }); }
-    this.put('cm', !!m.ball.comet, (v) => document.body.classList.toggle('comet', v)); this.put('sp', !!m.ball.comet && lapOf(m.ball.comet.t) >= 0, (v) => document.body.classList.toggle('space', v)); this.bunker(m);
+    this.put('cm', !!m.ball.comet || !!m.mars || (m.ridiculous && (m.phase === 'score' || m.players.some((q) => q.act?.type === 'slam'))), (v) => document.body.classList.toggle('comet', v)); this.put('sp', (!!m.ball.comet && lapOf(m.ball.comet.t) >= 0) || !!m.mars, (v) => document.body.classList.toggle('space', v)); this.bunker(m);
     const c = m.controllers[0], p = c && m.players[c.player];
     if (p) {
       const q = this.infoOf(c.player); this.put('n', `${q.n}  ${q.name}`, (v) => { this.name.textContent = v; });

@@ -14,7 +14,7 @@ function turn(o, a, b, k, u) {
   const s = a[k] * b[k] + a[k + 1] * b[k + 1] + a[k + 2] * b[k + 2] + a[k + 3] * b[k + 3] < 0 ? -u : u, r = 1 - u;
   return o.set(a[k] * r + b[k] * s, a[k + 1] * r + b[k + 1] * s, a[k + 2] * r + b[k + 2] * s, a[k + 3] * r + b[k + 3] * s).normalize();
 }
-const _q = new T.Quaternion();
+const _q = new T.Quaternion(), _e = new T.Euler();
 
 export class Tape {
   constructor(view) {
@@ -37,11 +37,11 @@ export class Tape {
     const v = this.v, m = v.m, old = this.frames[0] && this.now - this.frames[0].t > this.keep ? this.frames.shift() : null, d = old?.d ?? new Float32Array(this.size), b = v.ball, c = v.cam, s = v.sun;
     b.position.toArray(d, 0); b.quaternion.toArray(d, 3); d[7] = b.scale.x; c.position.toArray(d, 8); c.quaternion.toArray(d, 11); d[15] = c.fov; s.position.toArray(d, 16); s.target.position.toArray(d, 19); d[22] = v.tee.visible ? v.tee.position.x : 999; d[23] = v.tee.position.z;
     v.players.forEach((p, i) => {
-      let k = HEAD + i * this.each; const g = p.mesh.group, G = p.mesh.grasp; d[k++] = m.players[i].bin > 0 ? 0 : 1; g.position.toArray(d, k); d[k + 3] = g.rotation.y; p.mesh.bones.hips.position.toArray(d, k + 4); k += 7;
-      d[k++] = G?.L.x ?? 0; d[k++] = G?.L.y ?? 0; d[k++] = G?.R.x ?? 0; d[k++] = G?.R.y ?? 0; k += 2;
+      let k = HEAD + i * this.each; const g = p.mesh.group, G = p.mesh.grasp; d[k++] = m.players[i].bin > 0 && !m.players[i].ko ? 0 : m.players[i].ko ? 2 : 1; g.position.toArray(d, k); d[k + 3] = g.rotation.y; p.mesh.bones.hips.position.toArray(d, k + 4); k += 7;
+      d[k++] = G?.L.x ?? 0; d[k++] = G?.L.y ?? 0; d[k++] = G?.R.x ?? 0; d[k++] = G?.R.y ?? 0; d[k++] = g.rotation.x; d[k++] = g.rotation.z;
       for (const B of this.bones[i]) { B.quaternion.toArray(d, k); k += 4; }
     });
-    this.frames.push({ t: this.now, d, cut: !last || this.cut, joy: v.joy, sky: m.ball.comet?.t, near: v.stadium.near.visible, hit: v.hit && { ...v.hit } }); this.cut = false;
+    this.frames.push({ t: this.now, d, cut: !last || this.cut, joy: v.joy, sky: m.ball.comet?.t, mars: m.mars && { ...m.mars }, near: v.stadium.near.visible, hit: v.hit && { ...v.hit } }); this.cut = false;
   }
 
   // Start from a little before the last try, or else from ten seconds ago.
@@ -66,12 +66,13 @@ export class Tape {
     const mid = (o, k, far) => { const w = Math.hypot(b[k] - a[k], b[k + 1] - a[k + 1], b[k + 2] - a[k + 2]) > far ? 0 : u; o.set(lerp(a[k], b[k], w), lerp(a[k + 1], b[k + 1], w), lerp(a[k + 2], b[k + 2], w)); return w; };
     mid(v.ball.position, 0, 4); turn(v.ball.quaternion, a, b, 3, u); v.ball.scale.setScalar(a[7]); v.tee.visible = a[22] < 900; if (v.tee.visible) v.tee.position.set(a[22], 0, a[23]);
     v.players.forEach((p, i) => {
-      const G = p.mesh.group, H = p.mesh.grasp; let k = HEAD + i * this.each; G.visible = a[k++] > 0; G.rotation.x = 0; if (!G.visible) return;
+      const G = p.mesh.group, H = p.mesh.grasp; let k = HEAD + i * this.each; G.visible = a[k++] > 0; G.rotation.set(0, 0, 0); if (!G.visible) return;
       const w = mid(G.position, k, 1.5), d = b[k + 3] - a[k + 3]; G.rotation.y = a[k + 3] + Math.atan2(Math.sin(d), Math.cos(d)) * w; mid(p.mesh.bones.hips.position, k + 4, 9); k += 7;
+      if (a[k + 4] || a[k + 5] || b[k + 4] || b[k + 5]) { _q.setFromEuler(_e.set(b[k + 4], b[k - 4], b[k + 5])); G.rotation.set(a[k + 4], a[k - 4], a[k + 5]); G.quaternion.slerp(_q, w); } // turning over in the air
       if (H) { H.L.x = lerp(a[k], b[k], w); H.L.y = lerp(a[k + 1], b[k + 1], w); H.R.x = lerp(a[k + 2], b[k + 2], w); H.R.y = lerp(a[k + 3], b[k + 3], w); } k += 6;
       for (const B of this.bones[i]) { turn(B.quaternion, a, b, k, w); k += 4; }
     });
-    v.comet?.again(f.sky === undefined ? -1 : f.sky + (g.sky > f.sky ? (g.sky - f.sky) * u : 0)); v.lamps?.update(v.players); for (const m of v.marks) m.visible = false;
+    v.comet?.again(f.sky === undefined ? -1 : f.sky + (g.sky > f.sky ? (g.sky - f.sky) * u : 0)); v.mars?.again(f.mars && { ...f.mars, t: g.mars ? lerp(f.mars.t, g.mars.t, u) : f.mars.t }); v.mars?.stunned((i) => a[HEAD + i * this.each] === 2); v.lamps?.update(v.players); for (const m of v.marks) m.visible = false;
     const c = v.cam; v.stadium.near.visible = !!v.free || f.near;
     if (v.free) v.free.place(v); else { const w = mid(c.position, 8, 2.5); turn(c.quaternion, a, b, 11, w); c.fov = lerp(a[15], b[15], w); c.updateProjectionMatrix(); v.lensW = 0; mid(v.sun.position, 16, 2.5); mid(v.sun.target.position, 19, 2.5); }
     v.stadium.update(this.running ? real * this.speed : 0, f.joy, f.hit && { ...f.hit, age: f.hit.age + this.t - f.t }); v.fx.update(dt || 1e-4); v.rain?.update(this.running ? real * this.speed : 0, c.position.x, c.position.z);

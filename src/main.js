@@ -135,7 +135,7 @@ class App {
           if (ev.length) { evs.push(...ev); v.onEvents(ev); }
         }
       }
-      if (replays && (evs.some((e) => e.type === 'try') || (bunker && this.lastPhase !== 'bunker'))) this.replayIn = 0.7;
+      if (replays && !m.ridiculous /* the fireworks are the show */ && (evs.some((e) => e.type === 'try') || (bunker && this.lastPhase !== 'bunker'))) this.replayIn = 0.7;
       if (bunker && this.lastPhase !== 'bunker') this.sound.roll(); else if (!bunker && this.lastPhase === 'bunker') this.sound.stopRoll();
       this.lastPhase = m.phase;
       this.pads(m);

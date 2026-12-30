@@ -80,13 +80,15 @@ export class Sound {
     g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(0.13, t0 + 0.05); g.gain.setValueAtTime(0.13, t0 + L * 4 - 0.1); g.gain.linearRampToValueAtTime(0, t0 + L * 4);
     for (const d of [0, 4]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.detune.value = d * 3; for (let i = 0; i < 4; i++) o.frequency.setValueAtTime(i % 2 ? 466 : 370, t0 + i * L); o.connect(lp); o.start(t0); o.stop(t0 + L * 4 + 0.05); }
   }
+  // Fireworks: n of them, the first after `wait` seconds.
+  party(n, wait) { for (let i = 0; i < n; i++) setTimeout(() => { const v = between(0.25, 0.5); this.thump(v, between(60, 95), 0.35); this.hiss(v * 0.8, between(700, 1500), 0.25); setTimeout(() => { for (let j = 0; j < 4; j++) setTimeout(() => this.hiss(0.07, between(3500, 6500), 0.05), j * between(40, 90)); }, 180); }, (wait + i * 0.21) * 1000); }
   onEvents(ev) {
     let blow = 0; // one whistle at a time, the longest that was asked for
     const has = (t) => ev.some((e) => e.type === t);
     for (const e of ev) switch (e.type) {
       case 'pass': this.hiss(e.long ? 0.12 : 0.08, 1100, 0.14); break;
       case 'catch': this.thump(e.high ? 0.22 : 0.08, 180, 0.06); break;
-      case 'kick': this.play('kicks', { v: 0.5 + Math.min(1, e.power ?? 0.5) * 0.6, rate: between(0.92, 1.04), from: ((Math.random() * KICKS) | 0) * KICK, len: KICK }); this.thump(0.4 + Math.min(1, e.power ?? 0.5) * 0.55, 130, 0.16); break;
+      case 'kick': if (e.wild) this.whoosh(320, 2600, 1.3, 0.55); this.play('kicks', { v: 0.5 + Math.min(1, e.power ?? 0.5) * 0.6, rate: between(0.92, 1.04), from: ((Math.random() * KICKS) | 0) * KICK, len: KICK }); this.thump(0.4 + Math.min(1, e.power ?? 0.5) * 0.55, 130, 0.16); break;
       case 'bounce': this.thump(Math.min(0.3, e.power / 30), 120, 0.07); break;
       case 'tackle': this.thump(e.big ? 0.95 : 0.42, e.big ? 85 : 105, e.big ? 0.24 : 0.14); this.hiss(e.big ? 0.3 : 0.14, 600, 0.18); if (e.big) this.ooh(); break;
       case 'break': case 'miss': this.thump(0.2, 120, 0.08); break;
@@ -98,10 +100,14 @@ export class Sound {
       case 'cometspace': this.whoosh(90, 210, 2.4, 0.3); setTimeout(() => this.whoosh(210, 90, 2.5, 0.3), 2400); break;
       case 'cometfall': this.whoosh(2800, 160, 1.6, 0.75); break;
       case 'impact': this.play('boom', { v: 1 }); this.thump(1, 46, 0.9); this.thump(0.8, 90, 0.4); this.hiss(0.6, 300, 1.1); this.hiss(0.35, 1400, 0.5); if (e.gone.length) this.roar(); else this.ooh(1); break;
+      case 'mars': this.play('boom', { v: 0.9 }); this.thump(1, 52, 0.8); this.hiss(0.7, 900, 0.25); this.ooh(1); break;
+      case 'marspart': if (e.part === 1) this.whoosh(260, 2900, 1.05, 0.6); else if (e.part === 2) this.whoosh(90, 260, 1.9, 0.3); else if (e.part === 3) setTimeout(() => { this.play('boom', { v: 0.8, rate: 0.7 }); this.thump(1, 40, 1); }, 320); else if (e.part === 4) this.whoosh(120, 900, 1.5, 0.35); else this.whoosh(2800, 160, 0.85, 0.75); break;
+      case 'marsback': this.play('boom', { v: 1 }); this.thump(1, 46, 0.9); this.hiss(0.6, 300, 1.1); this.roar(); this.party(3, 0.8); break;
+      case 'slam': this.wild = true; this.whoosh(240, 2400, 0.9, 0.55); this.hiss(0.4, 500, 0.6); break;
       case 'lock': this.play('kicks', { v: 0.22, rate: 1.5, len: 0.12 }); break;
       case 'post': this.ping(); this.ooh(0.5); break;
-      case 'try': this.roar(); blow = 0.8; break;
-      case 'goal': if (e.good) this.cheer(e.kind === 'field' ? 1.1 : 0.8); else this.groan(); break;
+      case 'try': this.roar(); blow = 0.8; if (e.wild) { this.play('boom', { v: 0.8 }); this.party(13, 0.75); } break;
+      case 'goal': if (e.good && e.wild) this.party(9, 0.6); if (e.good) this.cheer(e.kind === 'field' ? 1.1 : 0.8); else this.groan(); break;
       case 'heldup': this.ooh(0.6); blow = Math.max(blow, 0.2); break;
       case 'fire': this.cheer(1); break;
       case 'forward': case 'scrum': case 'handover': case 'penalty': case 'sinbin': case 'dead': case 'touch': blow = Math.max(blow, e.type === 'penalty' ? 0.32 : 0.14); break;

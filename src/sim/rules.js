@@ -24,7 +24,7 @@ export function call(m, type, team, text) {
 export function snapPlayers(m, spotOf) {
   for (const p of m.players) {
     const s = fit(p) ? spotOf(p) : benchSpot(m, p);
-    p.x = s.x; p.z = s.z; p.vx = p.vz = 0; p.act = null; p.guard = 0; p.onside = true; p.lean = 0;
+    p.x = s.x; p.z = s.z; p.vx = p.vz = 0; p.act = null; p.ko = false; p.guard = 0; p.onside = true; p.lean = 0;
     p.face = Math.atan2(m.ball.x - p.x || 0.01, m.ball.z - p.z);
   }
   m.cut++;
@@ -142,7 +142,7 @@ export function sinBin(m, p) {
   call(m, 'sinbin', other(p.team), 'SIN BIN');
 }
 export function runBin(m, dt) {
-  for (const p of m.players) if (p.bin > 0 && (p.bin -= dt) <= 0) { p.bin = 0; p.act = null; p.onside = true; m.events.push({ type: 'back', p: p.i }); }
+  for (const p of m.players) if (p.bin > 0 && (p.bin -= dt) <= 0) { p.bin = 0; p.act = p.ko ? { type: 'getup', t: 0, dur: 0.9, lock: true } : null; p.onside = true; if (p.ko) p.ko = false; else m.events.push({ type: 'back', p: p.i }); }
 }
 
 // Penalty out of range: a kick for touch that finds touch by itself, then a tap with a fresh set.
@@ -166,7 +166,7 @@ export function addScore(m, team, kind, pts, by) {
 
 // A grounding may go upstairs first. Otherwise the try is awarded at once.
 export function scoreTry(m, p) {
-  const bk = bunkerOf(m, p);
+  const bk = m.ridiculous ? null : bunkerOf(m, p);
   if (bk) return upstairs(m, p, bk);
   awardTry(m, p);
 }
@@ -228,7 +228,7 @@ export function awardTry(m, p) {
   dropTackle(m);
   m.phase = 'score'; m.phaseT = 0; m.tryAt = { team, by: p.i, z: clamp(p.z, -m.pitch.width / 2 + 1.5, m.pitch.width / 2 - 1.5) };
   Object.assign(b, { owner: -1, held: false, vx: 0, vy: 0, vz: 0, y: BALL_R, target: -1, pass: null, kick: null, knock: null, last: p.i, lastTeam: team });
-  m.events.push({ type: 'try', team, p: p.i, assist, score: [...m.score] });
+  m.events.push({ type: 'try', team, p: p.i, assist, wild: m.ridiculous, score: [...m.score] });
   call(m, 'try', team, 'TRY');
   // Arcade: two tries in a row and the side is on fire, until the others score.
   if (rulesOf(m).fire) {
@@ -256,7 +256,7 @@ export function fieldGoal(m, good) {
   const far = hyp((d * P.length) / 2 - k.x, k.z) > 4 * P.ten, pts = far ? POINTS.longField : POINTS.field;
   k.judged = true;
   if (good) { m.stats[k.team].fieldGoals++; pst(m, m.players[k.by], 'fieldGoals'); addScore(m, k.team, 'field', pts, k.by); brokenStreak(m, k.team); }
-  m.events.push({ type: 'goal', team: k.team, p: k.by, kind: 'field', pts: good ? pts : 0, good, score: [...m.score] });
+  m.events.push({ type: 'goal', team: k.team, p: k.by, kind: 'field', pts: good ? pts : 0, good, wild: m.ridiculous, score: [...m.score] });
   if (!good) return;
   endSet(m, true);
   call(m, 'field', k.team, pts === 2 ? 'TWO-POINT FIELD GOAL' : 'FIELD GOAL');

@@ -7,7 +7,7 @@ import { makeBall, BALL_LEN } from './ball.js';
 const { PI, sin, cos, exp, log, sqrt, asin, tan, atan, max, min } = Math, TWO = PI * 2, clamp = (v, a, b) => min(b, max(a, v)), lerp = (a, b, t) => a + (b - a) * t, ss = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const place = (lat, lon) => { const a = ((90 - lat) * PI) / 180, b = ((lon + 180) * PI) / 180; return new T.Vector3(-sin(a) * cos(b), cos(a), sin(a) * sin(b)); };
 // The lap: a great circle that leaves Sydney a little north of east, over the Pacific, the Americas, the Atlantic, Africa and the Indian Ocean.
-const HOME = place(-33.85, 151.06), HEAD = (() => { const n = new T.Vector3(0, 1, 0).addScaledVector(HOME, -HOME.y).normalize(), e = new T.Vector3().crossVectors(n, HOME).normalize(), a = (74 * PI) / 180; return n.multiplyScalar(cos(a)).addScaledVector(e, sin(a)); })(), SIDE = new T.Vector3().crossVectors(HOME, HEAD).normalize();
+export const HOME = place(-33.85, 151.06), HEAD = (() => { const n = new T.Vector3(0, 1, 0).addScaledVector(HOME, -HOME.y).normalize(), e = new T.Vector3().crossVectors(n, HOME).normalize(), a = (74 * PI) / 180; return n.multiplyScalar(cos(a)).addScaledVector(e, sin(a)); })(), SIDE = new T.Vector3().crossVectors(HOME, HEAD).normalize();
 const HIGH = 0.3; // how far above the ground it flies, in Earth radii
 const round = (a, out, r = 1) => out.copy(HOME).multiplyScalar(cos(a) * r).addScaledVector(HEAD, sin(a) * r);
 const height = (a) => 1.012 + HIGH * ss(0, 0.75, a) * ss(0, 0.75, TWO - a);

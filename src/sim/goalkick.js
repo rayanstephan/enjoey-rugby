@@ -136,7 +136,7 @@ function launch(m, g, p) {
   b.kick = { by: p.i, team: g.team, kind: 'place', t: 0, x: g.x, z: g.z, bounced: 0, restart: 'goal', opp: false };
   b.last = p.i; b.lastTeam = g.team; b.freeT = 0; m.predT = 0;
   g.stage = 'fly'; g.t = 0;
-  m.events.push({ type: 'kick', p: p.i, kind: 'place', power: g.power });
+  m.events.push({ type: 'kick', p: p.i, kind: 'place', power: g.power, wild: m.ridiculous });
 }
 const passed = (m, g) => {
   const b = m.ball, d = dirOf(m, g.team), X = m.pitch.length / 2;
@@ -147,7 +147,7 @@ export function finish(m, g, good) {
   const pts = POINTS[g.kind];
   g.good = good; g.stage = 'done'; g.t = 0;
   if (good) { m.stats[g.team].goals++; pst(m, m.players[g.taker], 'goals'); addScore(m, g.team, g.kind, pts, g.taker); if (g.kind === 'penalty') brokenStreak(m, g.team); }
-  m.events.push({ type: 'goal', team: g.team, p: g.taker, kind: g.kind, pts: good ? pts : 0, good, why: good || !g.human ? '' : g.why || (g.aim < g.left ? 'Wide to the left' : g.aim > g.right ? 'Wide to the right' : 'Off target'), score: [...m.score] });
+  m.events.push({ type: 'goal', team: g.team, p: g.taker, kind: g.kind, pts: good ? pts : 0, good, wild: m.ridiculous, why: good || !g.human ? '' : g.why || (g.aim < g.left ? 'Wide to the left' : g.aim > g.right ? 'Wide to the right' : 'Off target'), score: [...m.score] });
   call(m, good ? 'goal' : 'nogoal', g.team, good ? (g.kind === 'conversion' ? 'CONVERTED' : 'PENALTY GOAL') : 'NO GOAL');
 }
 function afterGoalKick(m, g) {

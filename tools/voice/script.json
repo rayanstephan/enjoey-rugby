@@ -124,6 +124,38 @@
     "Oh, that is a bell ringer!"
    ]
   ],
+  "mars": [
+   "goal",
+   [
+    "Oh! He's hit him so hard he's gone to Mars!",
+    "Goodness me! He has left the planet!",
+    "Bang! That is the biggest hit in the solar system!",
+    "He's gone! He's gone into space!"
+   ]
+  ],
+  "marsback": [
+   "goal",
+   [
+    "Here he comes! Look out below!",
+    "He's back! And he is out cold!",
+    "Welcome back to Earth, mate!"
+   ]
+  ],
+  "dunk": [
+   "goal",
+   [
+    "He's taken off! Look at him fly!",
+    "Boom! Slammed it down! What a try!",
+    "He's up there with the birds! Slam it down!"
+   ]
+  ],
+  "rocket": [
+   "goal",
+   [
+    "It's gone off like a rocket! And it's over!",
+    "Light the fuse! That is straight through the middle!"
+   ]
+  ],
   "break": [
    "goal",
    [
@@ -443,6 +475,14 @@
    "Oh, I felt that one up here, mate!",
    "That's a statement, that is. He won't want another one of those.",
    "He never saw him coming. That's a ripping shot."
+  ],
+  "mars": [
+   "Did he just bounce off Mars, mate?",
+   "I have never seen a tackle like that. Nobody has."
+  ],
+  "dunk": [
+   "You can't defend that, mate. He was above the grandstand!",
+   "I'm not sure that's in the rule book, but I loved it."
   ],
   "break": [
    "They were too tight in the middle, mate. Left the door wide open.",

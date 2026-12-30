@@ -8,6 +8,7 @@ import { makeFx, makeRain } from './fx.js';
 import { LampShadows } from './lamp-shadows.js';
 import { Film } from './film.js';
 import { CometShow } from './comet.js';
+import { MarsShow } from './mars.js';
 
 import { BALL } from '../sim/movement.js';
 
@@ -65,7 +66,7 @@ export class MatchView {
     this.frustum = new T.Frustum(); this.sphere = new T.Sphere(new T.Vector3(), 2.4);
     // Replay: the last REC simulation steps as drawn, written in place by record(); markers hidden while it runs.
     const NP = match.players.length; this.rc = { i: 0, n: 0 }; this.frames = Array.from({ length: REC }, () => ({ v: new Float64Array(NP * 15), b: new Float64Array(7), ph: '', own: -1, act: new Array(NP).fill(null), buf: Array.from({ length: NP }, () => ({})) }));
-    this.comet = match.ridiculous ? new CometShow(this) : null; // Ridiculous Mode
+    this.comet = match.ridiculous ? new CometShow(this) : null; this.mars = this.comet ? new MarsShow(this, this.comet) : null; // Ridiculous Mode
     this.replaying = false; this.rp = null; this.snap = false; this.marks = [...this.rings, this.tri, this.drop, this.dot, this.line, this.arrow, this.mark];
   }
 
@@ -99,7 +100,7 @@ export class MatchView {
   }
 
   onEvents(ev) {
-    this.tape?.note(ev); // tape.js, for replays
+    this.tape?.note(ev); this.mars?.onEvents(ev); // tape.js, for replays
     const cheer = (j) => { this.joy = Math.max(this.joy, j); }, jolt = (s) => { this.shake = Math.max(this.shake, s); };
     for (const e of ev) {
       const at = this.m.players[e.on ?? e.p];
@@ -122,7 +123,7 @@ export class MatchView {
     if (this.replaying) return this.drawReplay(dt);
     const m = this.m, b = m.ball, P = m.pitch, jump = m.cut !== this.cut || this.snap; this.cut = m.cut; this.snap = false;
     const pb = this.prevBall, leap = jump || Math.abs(b.x - pb.x) + Math.abs(b.z - pb.z) > 4, bx = leap ? b.x : lerp(pb.x, b.x, a), by = leap ? b.y : lerp(pb.y, b.y, a), bz = leap ? b.z : lerp(pb.z, b.z, a);
-    this.moveCamera(dt, bx, by, bz, jump); this.comet?.shot(dt, bx, by, bz); if (this.free) this.free.place(this); // freecam.js, while paused
+    this.moveCamera(dt, bx, by, bz, jump); this.comet?.shot(dt, bx, by, bz); this.mars?.shot(dt); if (this.free) this.free.place(this); // freecam.js, while paused
     this.turnOf = ((this.turnOf ?? 0) + 1) % 3;
     this.cam.updateMatrixWorld(); this.frustum.setFromProjectionMatrix(_M.multiplyMatrices(this.cam.projectionMatrix, this.cam.matrixWorldInverse));
 
@@ -131,13 +132,14 @@ export class MatchView {
     for (let i = 0; i < m.players.length; i++) {
       const p = m.players[i], v = this.players[i], q = v.prev, g = v.mesh.group;
       const far = jump || Math.hypot(p.x - q.x, p.z - q.z) > 1.5, x = far ? p.x : lerp(q.x, p.x, a), z = far ? p.z : lerp(q.z, p.z, a), face = far ? p.face : q.face + wrap(p.face - q.face) * a;
-      g.position.set(x, 0, z); g.rotation.y = face; if (this.comet) { const o = p.act?.type === 'blasted' ? CometShow.fly(p.act.t) : null; if (!o && v.gone) { this.comet.twinkle(v.gone.x, v.gone.y, v.gone.z); v.gone = null; } if (o) { g.position.y = o.y; v.gone = { x, y: o.y, z }; } g.rotation.x = o?.turn ?? 0; }
-      this.sphere.center.set(x, 1 + g.position.y, z); g.visible = !(p.bin > 0) && this.frustum.intersectsSphere(this.sphere);
+      g.position.set(x, 0, z); g.rotation.y = face; if (this.comet) { const o = p.act?.type === 'blasted' ? CometShow.fly(p.act.t) : null; if (!o && v.gone) { this.comet.twinkle(v.gone.x, v.gone.y, v.gone.z); v.gone = null; } if (o) { g.position.y = o.y; v.gone = { x, y: o.y, z }; } g.rotation.x = o?.turn ?? 0; g.rotation.z = 0; }
+      const stunt = this.mars?.carry(i, p.act, g, x, z, face, p.size ?? 1); // away to Mars, or a flying try: the act to draw instead
+      this.sphere.center.set(g.position.x, 1 + g.position.y, g.position.z); g.visible = (!(p.bin > 0) || !!p.ko) && (!m.mars || m.mars.t > 0.6 || i === m.mars.on || i === m.mars.by) /* the hit: only the two of them */ && this.frustum.intersectsSphere(this.sphere);
       // Out of the picture a player moves every third time, so that a replay's camera can turn to him.
       const holds = own === i; let step = dt; if (g.visible || holds) v.owed = 0; else { v.owed = (v.owed ?? 0) + dt; if (!this.tape || !dt || (i + this.turnOf) % 3) continue; step = v.owed; v.owed = 0; }
       const sn = Math.sin(face), cs = Math.cos(face), speed = Math.hypot(p.vx, p.vz);
-      _s.speed = speed; _s.forward = p.vx * sn + p.vz * cs; _s.side = p.vx * cs - p.vz * sn; _s.lean = p.lean ?? 0; _s.act = p.act?.type === 'blasted' ? Object.assign(_fly, { t: 0.5 + p.act.t }) : p.act; _s.carrying = holds; _s.stamina = p.stamina; _s.left = p.left;
-      _s.guard = active && withBall >= 0 && withBall !== p.team ? 1 : 0; _s.lookAt = wrap(Math.atan2(bx - x, bz - z) - face); _s.top = this.look === 'top'; _s.torso = p.torso ?? 0; _s.look = p.look ?? 0; _s.low = low(p, speed); _s.state = p.state; if (holds) _s.lookAt = 0; _s.idle = !active && !p.act && speed < 0.3;
+      _s.speed = speed; _s.forward = p.vx * sn + p.vz * cs; _s.side = p.vx * cs - p.vz * sn; _s.lean = p.lean ?? 0; _s.act = p.act?.type === 'blasted' ? Object.assign(_fly, { t: 0.5 + p.act.t }) : stunt === undefined ? p.act : stunt; if (stunt === null) { _s.speed = _s.forward = p.vx || p.vz ? 6.5 : 0; _s.side = 0; } _s.carrying = holds; _s.stamina = p.stamina; _s.left = p.left;
+      _s.guard = active && withBall >= 0 && withBall !== p.team ? 1 : 0; _s.lookAt = wrap(Math.atan2(bx - x, bz - z) - face); _s.top = this.look === 'top'; _s.torso = p.torso ?? 0; _s.look = p.look ?? 0; _s.low = stunt === null && _s.speed === 0 ? 1 : low(p, speed); _s.state = p.state; if (holds) _s.lookAt = 0; _s.idle = !active && !p.act && speed < 0.3;
       if (holds && !p.act && v.anim.tuck < 0.2 && Math.abs(sn) > 0.4) v.anim.arm = sn > 0 ? -1 : 1; // carry it on the camera's side
       v.anim.update(step, _s);
       if (arcade && flash) { // a streak while the turbo meter is draining (the runner and people's players only), flames for a runner whose side is on fire
@@ -151,12 +153,12 @@ export class MatchView {
     this.placeBall(dt, bx, by, bz, jump);
     if (arcade && flash && m.fire >= 0 && active && (withBall < 0 ? b.lastTeam : withBall) === m.fire) { const q = this.ball.position; this.fx.flame(q.x, q.y, q.z, 0.75, b.owner < 0 ? b.vx : 0, b.owner < 0 ? b.vz : 0); }
     if (this.party > 0 && flash && m.phase === 'score') { this.party -= dt; this.fx.confetti(this.focus.x, this.focus.z, this.colors, this.quality === 'low' ? 1 : 3); }
-    this.markers(dt, by); if (this.free) for (const q of this.marks) q.visible = false;
+    this.markers(dt, by); if (this.free || m.mars) for (const q of this.marks) q.visible = false;
 
     this.joy = lerp(this.joy, m.phase === 'score' ? 1 : m.phase === 'goalkick' ? 0.2 : Math.abs(b.x) > P.length * 0.3 && m.phase === 'play' ? 0.3 : 0.12, Math.min(1, dt * 0.8));
     if (this.hit && (this.hit.age += dt) > 2) this.hit = null;
-    this.stadium.near.visible = !!this.free || !!this.comet?.above || this.kicking || (this.look === 'behind' && this.up2()[0] !== 0); this.stadium.update(dt, this.joy, this.hit);
-    this.comet?.update(dt); this.fx.update(dt); this.rain?.update(dt, this.kicking ? this.cam.position.x : this.focus.x, this.kicking ? this.cam.position.z : this.focus.z + 8);
+    this.stadium.near.visible = !!this.free || !!this.comet?.above || !!this.mars?.above || this.kicking || (this.look === 'behind' && this.up2()[0] !== 0); this.stadium.update(dt, this.joy, this.hit);
+    this.comet?.update(dt); if (this.mars) { this.mars.update(dt); this.mars.stunned((i) => m.players[i].ko); } this.fx.update(dt); this.rain?.update(dt, this.kicking ? this.cam.position.x : this.focus.x, this.kicking ? this.cam.position.z : this.focus.z + 8);
     this.show(dt, jump); this.tape?.record(dt, jump);
   }
   // The player next to a free camera gets the detailed model.
@@ -167,6 +169,7 @@ export class MatchView {
   show(dt, cut) {
     const f = this.film;
     if (f?.on && dt > 0) { const s = (this.slow ??= { n: 0, t: 0 }); if (s.n < 240) { s.n++; s.t += dt; if (s.n === 240 && s.t / 240 > 1 / 40) { f.on = false; this.r.film = false; } } }
+    if (this.mars?.away) return this.mars.hidden(() => { if (f) f.render(this.scene, this.cam, dt, true); else this.r.render(this.scene, this.cam); }); // on his way to Mars
     const far = this.comet?.away; if (far) { if (f) f.render(far.scene, far.cam, dt, true); else this.r.render(far.scene, far.cam); return; } // the comet bomb is on its way round the Earth
     if (f) f.render(this.scene, this.cam, dt, cut); else this.r.render(this.scene, this.cam);
   }
@@ -178,7 +181,7 @@ export class MatchView {
     for (let i = 0; i < M.length; i++) {
       const p = M[i], o = i * 15, sn = Math.sin(p.face), cs = Math.cos(p.face);
       v[o] = p.x; v[o + 1] = p.z; v[o + 2] = p.face; v[o + 3] = Math.hypot(p.vx, p.vz); v[o + 4] = p.vx * sn + p.vz * cs; v[o + 5] = p.vx * cs - p.vz * sn;
-      v[o + 6] = p.lean ?? 0; v[o + 7] = p.stamina; v[o + 8] = own === i ? 1 : 0; v[o + 9] = p.bin > 0 ? 1 : 0; v[o + 10] = p.left ? 1 : 0; v[o + 12] = p.torso ?? 0; v[o + 13] = p.look ?? 0; v[o + 14] = low(p, v[o + 3]); v[o + 11] = live && wb >= 0 && wb !== p.team ? 1 : 0;
+      v[o + 6] = p.lean ?? 0; v[o + 7] = p.stamina; v[o + 8] = own === i ? 1 : 0; v[o + 9] = p.bin > 0 && !p.ko ? 1 : 0; v[o + 10] = p.left ? 1 : 0; v[o + 12] = p.torso ?? 0; v[o + 13] = p.look ?? 0; v[o + 14] = low(p, v[o + 3]); v[o + 11] = live && wb >= 0 && wb !== p.team ? 1 : 0;
       F.act[i] = p.act ? copyAct(p.act, F.buf[i]) : null;
     }
     const q = F.b; q[0] = B.position.x; q[1] = B.position.y; q[2] = B.position.z; q[3] = B.quaternion.x; q[4] = B.quaternion.y; q[5] = B.quaternion.z; q[6] = B.quaternion.w;
@@ -204,14 +207,14 @@ export class MatchView {
     for (let i = 0; i < NP; i++) {
       const v = this.players[i], g = v.mesh.group, o = i * 15;
       const x = lerp(va[o], vb[o], f), z = lerp(va[o + 1], vb[o + 1], f), face = va[o + 2] + wrap(vb[o + 2] - va[o + 2]) * f, sn = Math.sin(face);
-      g.position.set(x, 0, z); g.rotation.y = face;
-      this.sphere.center.set(x, 1, z); g.visible = !va[o + 9] && this.frustum.intersectsSphere(this.sphere);
+      g.position.set(x, 0, z); g.rotation.set(0, face, 0); const stunt = this.mars?.carry(i, A.act[i], g, x, z, face, this.m.players[i].size ?? 1);
+      this.sphere.center.set(x, 1 + g.position.y, z); g.visible = !va[o + 9] && this.frustum.intersectsSphere(this.sphere);
       const holds = va[o + 8] > 0.5; if (!g.visible && !holds) continue;
       let act = A.act[i]; const next = N.act[i];
       if (act && next && next.type === act.type && Math.abs(next.t - act.t) < 0.2) { act = copyAct(act, _ra); act.t = lerp(act.t, next.t, f); }
       const speed = lerp(va[o + 3], vb[o + 3], f);
       if (holds && !act && v.anim.tuck < 0.2 && Math.abs(sn) > 0.4) v.anim.arm = sn > 0 ? -1 : 1;
-      _s.speed = speed; _s.forward = lerp(va[o + 4], vb[o + 4], f); _s.side = lerp(va[o + 5], vb[o + 5], f); _s.lean = lerp(va[o + 6], vb[o + 6], f); _s.act = act; _s.carrying = holds;
+      _s.speed = speed; _s.forward = lerp(va[o + 4], vb[o + 4], f); _s.side = lerp(va[o + 5], vb[o + 5], f); _s.lean = lerp(va[o + 6], vb[o + 6], f); _s.act = stunt === undefined ? act : stunt; if (stunt === null) _s.speed = _s.forward = 6.5; _s.carrying = holds;
       _s.torso = va[o + 12]; _s.look = va[o + 13]; _s.low = va[o + 14]; _s.stamina = va[o + 7]; _s.left = !!va[o + 10]; _s.guard = va[o + 11]; _s.lookAt = holds ? 0 : wrap(Math.atan2(bx - x, bz - z) - face); _s.idle = !active && !act && speed < 0.3;
       v.anim.update(dt * R.speed, _s); // the poses run at the replay's speed
     }
@@ -377,6 +380,6 @@ export class MatchView {
     this.light(k.x + ux * 9, k.z + uz * 9);
   }
 
-  dispose() { this.comet?.dispose(); this.players.forEach((p) => p.mesh.dispose()); this.ball.dispose(); this.fx.dispose(); this.rain?.dispose(); this.lamps?.dispose(); this.film?.dispose(); this.stadium.dispose(); this.env.dispose(); this.sun.shadow.dispose?.(); this.scene.clear(); }
+  dispose() { this.mars?.dispose(); this.comet?.dispose(); this.players.forEach((p) => p.mesh.dispose()); this.ball.dispose(); this.fx.dispose(); this.rain?.dispose(); this.lamps?.dispose(); this.film?.dispose(); this.stadium.dispose(); this.env.dispose(); this.sun.shadow.dispose?.(); this.scene.clear(); }
 }
 const _q0 = new T.Quaternion(), _p = new T.Vector3(), _d = new T.Vector3(), _M = new T.Matrix4(), _s = {}, _aim = { ux: 1, uz: 0, x: 0, z: 0, d: 0 }, _ra = {};
