@@ -193,3 +193,6 @@ input.code, .sharelink { min-width: 0; font: 800 26px/1 ui-monospace, Menlo, Con
 .netwait { position: fixed; left: 50%; top: 42%; transform: translateX(-50%); background: rgba(9, 15, 33, .85); color: #fff; padding: 12px 20px; border-radius: 14px; font-weight: 800; z-index: 20; }
 .invite { white-space: nowrap; }
 .netwait.turn { width: max-content; max-width: 86vw; text-align: center; pointer-events: none; }
+
+.playchip[hidden] { display: none; } .playchip.lit { background: var(--gold); color: #251b00; border-color: #fff; } .playbar { max-width: 400px; }
+@media (max-height: 480px) { .playbar { bottom: auto; top: 58px; right: calc(max(12px, env(safe-area-inset-right)) + 58px); } }

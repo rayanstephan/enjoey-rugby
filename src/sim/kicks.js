@@ -55,7 +55,7 @@ export function pickReceiver(m, p, aim = null, cut = false) {
     if (q.team !== p.team || q === p || !ready(q)) continue;
     const dx = (q.x - p.x) * d, dz = q.z - p.z, L = hyp(dx, dz);
     if (L < 1.2) continue;
-    let s = Math.min(room(m, q), 8) * 0.35 - Math.abs(L - 8) * 0.22 - Math.max(0, -dx - 6) * 0.3;
+    let s = Math.min(room(m, q), 8) * 0.35 - Math.abs(L - 8) * 0.22 - Math.max(0, -dx - 1.6) * 0.6;
     if (side) s += Math.sign(dz) === side ? (Math.abs(dz) > 1.5 ? 7 : 3) : -9;
     if (dx > 0.4 && rulesOf(m).forward) s -= 9 + dx * 2.5;
     if (L > 24) s -= L - 24;

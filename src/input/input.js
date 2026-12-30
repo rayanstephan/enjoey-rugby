@@ -13,7 +13,8 @@ const P2 = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'r
 const PLAY2 = { Digit6: 1, Digit7: 2, Digit8: 3, Digit9: 4, Digit0: 5 };
 const ALL = { ...KEYS, ...P1, ...P2, ...PLAY1, ...PLAY2 };
 const PADS = [[12, 1], [14, 2], [15, 3], [13, 4], [11, 5]]; // game controller: d-pad up, left, right, down, and right stick press = plays 1 to 5
-const PLAY_CHIPS = ['Hit-up', 'To the top', 'To the bottom', 'Inside', 'Out back'];
+const ONE = { ...PLAY1, Digit6: 6, Digit7: 7, Digit8: 8 }; // on his own at the keyboard, one person has all eight
+const CHIPS = { attack: ['Hit-up', 'To the top', 'To the bottom', 'Inside', 'Out back', 'Block', 'Go wide', 'Dart'], defence: ['Slide', 'Rush up', 'Umbrella', 'Drop back'] }, ASK = { attack: 'Your next play', defence: 'How your team defends' };
 const blank = () => ({ ...emptyInput(), play: 0 });
 const BUTTONS = ['pass', 'bomb', 'kick', 'step', 'drop'], PADDLES = [...BUTTONS, 'sprint'];
 const LABELS = { // what the pads say: with the ball, without it, kicking at goal, and when there is nothing to press
@@ -38,13 +39,17 @@ export class Input {
   setTouch(on) { if (this.usedTouch !== on) { this.usedTouch = on; this.layer.classList.toggle('show', on && this.active); } }
   setActive(on) { this.active = on; this.clear(); this.layer.classList.toggle('show', on && this.usedTouch); }
   clear() { this.setRun(false); this.raw = {}; this.rawTap = {}; this.tapped = {}; this.tPlay = 0; this.touch = {}; this.stick = { x: 0, z: 0, far: false }; this.stickId = null; this.base?.classList.remove('on'); this.btns && Object.values(this.btns).forEach((b) => b.classList.remove('down')); }
-  setPlays(on) { if (this.plays !== on) { this.plays = on; this.layer.classList.toggle('calls', on); } } // the five set-play chips above the pads
+  // The chips above the pads: plays with the ball ('attack'), how to defend without it ('defence'), or none. lit: the one that is on.
+  setPlays(kind, lit = 0) {
+    if (this.plays !== kind) { this.plays = kind; this.layer.classList.toggle('calls', !!kind); if (kind) { this.bar.firstChild.textContent = ASK[kind]; this.chips.forEach((c, i) => { c.textContent = CHIPS[kind][i] ?? ''; c.hidden = !CHIPS[kind][i]; }); this.sideA = null; } this.lit = -1; }
+    if (this.lit !== lit) { this.lit = lit; this.chips.forEach((c, i) => c.classList.toggle('lit', i + 1 === lit)); }
+  }
 
   buildTouch() {
     const L = this.layer;
     L.innerHTML = '<div class="stickzone"><div class="stick"><i></i></div></div><div class="pads"></div><div class="playbar"><small>Your next play</small></div>';
-    const zone = L.querySelector('.stickzone'), base = (this.base = L.querySelector('.stick')), nub = base.querySelector('i'), pads = L.querySelector('.pads'), bar = L.querySelector('.playbar');
-    PLAY_CHIPS.forEach((t, i) => { const b = document.createElement('div'); b.className = 'playchip'; b.textContent = t; bar.append(b); b.addEventListener('pointerdown', (e) => { e.preventDefault(); this.tPlay = i + 1; b.classList.add('down'); setTimeout(() => b.classList.remove('down'), 160); }); });
+    const zone = L.querySelector('.stickzone'), base = (this.base = L.querySelector('.stick')), nub = base.querySelector('i'), pads = L.querySelector('.pads'), bar = (this.bar = L.querySelector('.playbar')); this.chips = [];
+    CHIPS.attack.forEach((t, i) => { const b = document.createElement('div'); b.className = 'playchip'; b.textContent = t; bar.append(b); this.chips.push(b); b.addEventListener('pointerdown', (e) => { e.preventDefault(); this.tPlay = i + 1; b.classList.add('down'); setTimeout(() => b.classList.remove('down'), 160); }); });
     let ox = 0, oy = 0; const R = 52;
     zone.addEventListener('pointerdown', (e) => {
       if (this.stickId != null) return; e.preventDefault(); this.stickId = e.pointerId; zone.setPointerCapture(e.pointerId);
@@ -79,7 +84,7 @@ export class Input {
   run(at) { this.runAt = at; this.setRun(!this.running); }
   setRun(on) { this.running = on; this.btns?.sprint.classList.toggle('lit', on); }
   setEnergy(v) { const q = Math.round(v * 40) / 40; if (this.energy !== q) { this.energy = q; this.btns.sprint.style.setProperty('--e', q); this.btns.sprint.classList.toggle('low', q < 0.25); } }
-  setSides([a, b]) { if (this.sideA !== a) { this.sideA = a; const c = this.layer.querySelectorAll('.playchip'); c[1].textContent = a; c[2].textContent = b; } } // which way far and near are on the screen
+  setSides([a, b]) { if (this.plays === 'attack' && this.sideA !== a) { this.sideA = a; const c = this.chips; c[1].textContent = a; c[2].textContent = b; } } // which way far and near are on the screen
   setDrop(on) { if (this.dropOn !== on) { this.dropOn = on; this.layer.classList.toggle('drop', on); if (!on) this.lift('drop'); } }
   lift(k) { if (k === 'sprint') this.setRun(false); this.touch[k] = false; this.btns[k].classList.remove('down'); } // a pad that disappears under the thumb is let go
 
@@ -113,7 +118,7 @@ export class Input {
     const st = this.gp[slot]; if (now && now !== st.p) o.play = now; st.p = now;
     return o;
   }
-  read() { return this.finish(this.press(KEYS, PLAY1), true, this.gamepads()[0] ?? null, 0); }
+  read() { return this.finish(this.press(KEYS, ONE), true, this.gamepads()[0] ?? null, 0); }
   // One input per local player. One player: the same as read(). Two: a controller each, or the keyboard as set A (player 1)
   // and set B (player 2); touch is player 1's.
   readAll(n = 1) {

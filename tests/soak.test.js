@@ -8,7 +8,7 @@ const COLS = { tries: 'try', con: 'g_conversion_true', miss: 'g_conversion_false
 function run(o, make, count, tag) {
   const T = {}, s = { a: 0, b: 0, ta: 0, tb: 0, sets: 0, kicks: 0, err: 0, min: 0, n: 0 };
   for (let k = 1; k <= count; k++) {
-    const seed = k * 31 + o.format * 7 + (o.rules === 'full' ? 3 : 0) + tag.length * 101, m = newMatch({ ...o, seed, weather: k % 5 === 0 ? 'rain' : 'fine', humans: make ? (o.humans ?? [{ team: 0 }]) : [] });
+    const seed = k * 31 + o.format * 7 + (o.rules === 'full' ? 3 : 0) + tag.length * 101, m = newMatch({ ...o, seed, weather: k % 5 === 0 ? 'rain' : 'fine', humans: make ? (o.humans ?? [{ team: 0 }]) : [] }); for (const p of m.players) if (p.star) p.size = k % 4; // Big Back Mode too
     played++;
     try {
       const n = playMatch(m, make?.(seed));

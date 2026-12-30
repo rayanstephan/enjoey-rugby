@@ -4,7 +4,7 @@ import { badge } from './badge.js';
 import { playerFace } from './playercard.js';
 export { cards } from './playercard.js';
 import { loadIndex, loadLeague, SKINS, teamName } from '../data/teams.js';
-import { DEFAULT_STAR } from '../data/joey.js';
+import { DEFAULT_STAR, SIZES } from '../data/joey.js';
 import { FORMATIONS } from '../sim/index.js';
 import { levelNow } from '../data/progress.js';
 import { liveComp } from '../data/comp.js';
@@ -45,6 +45,7 @@ export function setup(app, el) {
     h('div.choices', seg('Style', [['arcade', 'Arcade'], ['full', 'Full rules']], o.rules, (v) => { app.set({ rules: v, format: v === 'full' ? 13 : 7 }); about.textContent = STYLE[v]; sides.redraw(app.opts.format); }), about,
       seg('Difficulty', [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']], o.difficulty, (v) => app.set({ difficulty: v })),
       sides,
+      o.star !== false && seg('Big Back Mode', SIZES.map((t, i) => [i, t]), app.star.size ?? 0, (v) => app.setStar({ size: v })),
       seg('Match length', [[60, '2 min'], [120, '4 min'], [240, '8 min']], o.half, (v) => app.set({ half: v })),
       seg('Weather', [['fine', 'Fine'], ['rain', 'Rain']], o.weather, (v) => app.set({ weather: v })),
       seg('Replays', [[true, 'On'], [false, 'Off']], o.replays !== false, (v) => app.set({ replays: v }))),
@@ -110,6 +111,7 @@ export function star(app, el) {
   const body = h('div.scroll'), fill = () => { const s = app.star, drawn = !s.look.photo; wipe(body,
     range('Shirt number', 1, 99, s.number, String, (v) => upd({ number: v })),
     range('Height', 130, 200, s.height, (v) => (v / 100).toFixed(2) + ' m', (v) => upd({ height: v })),
+    seg('Big Back Mode', SIZES.map((t, i) => [i, t]), s.size ?? 0, (v) => upd({ size: v })), h('p.note', 'Big Back Mode makes Joey bigger and harder to tackle. As a Giant he shakes off a tackler who is on his own.'),
     seg('Face', [[true, 'Photo'], [false, 'Drawn']], s.look.photo, (v) => { upd({}, { photo: v }); fill(); }),
     drawn && swatch('Skin', skins, s.look.skin, (v) => upd({}, { skin: v })),
     seg('Hair', [['fringe', 'Fringe'], ['curlytop', 'Curly top'], ['curly', 'Curly'], ['short', 'Short'], ['fade', 'Fade'], ['buzz', 'Buzz'], ['afro', 'Afro'], ['long', 'Long'], ['bun', 'Bun'], ['braids', 'Braids'], ['bald', 'None']], s.look.style, (v) => upd({}, { style: v })),
@@ -129,8 +131,8 @@ export function help(app, el, to = 'home') {
   const pic = (n) => h('img', { src: new URL(`../../img/guide-${n}.webp`, import.meta.url).href, alt: '', loading: 'lazy', onerror: (e) => e.target.remove() }), list = (...r) => h('dl', r.flatMap(([c, k, t]) => [h('dt.' + c, k), h('dd', t)]));
   const guide = h('div.guide',
     h('section', h('h3', '1. You have the ball'), h('p', 'Your left thumb runs. Your right thumb does the rest.'), pic('ball'), list(['y', 'Step', 'Beat a tackler. Stick sideways: sidestep. Forward: fend him off. Back: spin. Press it just before he reaches you.'], ['g', 'Pass', 'Point the stick at a teammate and tap. Hold for a longer pass. Press it while being tackled to offload.'], ['u', 'Sprint', 'Tap to run flat out, tap again to stop. The yellow ring is your energy.'], ['k', 'Kick', 'Tap for a low roller. Hold for a long kick.'], ['d', 'Bomb', 'A very high kick, so your team can run under it.'])),
-    h('section', h('h3', '2. You have been tackled'), h('p', 'The small buttons choose what your team does next. You can leave them alone: the team then runs a normal play.'), pic('ruck'), list(['c', 'Hit-up', 'A big forward runs straight ahead. Safe metres.'], ['c', 'To the left', 'Spread the ball out to the left. In the side view this button says To the top.'], ['c', 'To the right', 'Spread it out to the right. In the side view: To the bottom.'], ['c', 'Inside', 'A runner cuts back towards the middle to surprise them.'], ['c', 'Out back', 'One man runs as a decoy and the ball goes behind him.'])),
-    h('section', h('h3', '3. They have the ball'), h('p', 'The same buttons turn into tackling buttons.'), pic('defend'), list(['k', 'Tackle', 'Run at him, get close, then press.'], ['d', 'Dive', 'Reaches further, but you are slower to get up.'], ['y', 'Big hit', 'Can knock the ball loose. In Full rules it can cost a penalty.'], ['g', 'Switch', 'Change to the defender nearest the ball.'])),
+    h('section', h('h3', '2. You have been tackled'), h('p', 'The small buttons choose what your team does next. You can leave them alone: the team then runs a normal play.'), pic('ruck'), list(['c', 'Hit-up', 'A big forward runs straight ahead. Safe metres.'], ['c', 'To the left', 'Spread the ball out to the left. In the side view this button says To the top.'], ['c', 'To the right', 'Spread it out to the right. In the side view: To the bottom.'], ['c', 'Inside', 'A runner cuts back towards the middle to surprise them.'], ['c', 'Out back', 'One man runs as a decoy and the ball goes behind him.'], ['c', 'Block', 'A second-rower runs hard at the line while the fullback sweeps round behind him. Pass to whichever is free.'], ['c', 'Go wide', 'Quick flat passes all the way out to the winger.'], ['c', 'Dart', 'The dummy half runs it himself with a man close on each side.'])),
+    h('section', h('h3', '3. They have the ball'), h('p', 'The same buttons turn into tackling buttons.'), pic('defend'), list(['k', 'Tackle', 'Run at him, get close, then press.'], ['d', 'Dive', 'Reaches further, but you are slower to get up.'], ['y', 'Big hit', 'Can knock the ball loose. In Full rules it can cost a penalty.'], ['g', 'Switch', 'Change to the defender nearest the ball.']), h('p', 'While they play the ball, the small buttons choose how your whole team defends. It stays until you change it. Tap it again and the team decides for itself.'), list(['c', 'Slide', 'Come up together and drift across with the ball. Safe.'], ['c', 'Rush up', 'Everyone charges up fast to smash them early. A gap can open behind.'], ['c', 'Umbrella', 'The outside men come up first and push the ball back to your big forwards.'], ['c', 'Drop back', 'Wingers and the fullback go deep to catch a kick.'])),
     h('section', h('h3', '4. Over the try line'), h('p', 'Every button turns green and says TOUCH DOWN. Press any of them to score.'), h('h3', '5. Camera'), seg('View', [['behind', 'Behind team'], ['side', 'Side'], ['top', 'Top down']], app.opts.look ?? 'behind', (v) => app.setLook(v)), h('p', 'The View button under Pause changes it during a match.')));
   wipe(el, h('div.panel.wide', h('header', back(app, to), h('h2', 'Controls')), h('div.scroll',guide, 
     table('With the ball',
@@ -139,10 +141,10 @@ export function help(app, el, to = 'home') {
       row('Bomb', 'L or C', 'Bomb', 'A high kick. Hold it to go further'), row('Step', 'I or V', 'Step', 'Forward: fend. Sideways: sidestep. Back: spin'),
       row('Field goal', 'F or G', '1 pt', 'Only near the posts, for one point'),
       row('Cut-out pass', 'Hold J or Z', 'Hold Pass', 'Hold a moment to skip the first runner'), row('Dummy', 'Pass + Step together', 'Pass and Step together', 'Nearby defenders may bite'),
-      row('Set play', '1 to 5', 'Chips above the pads', 'In a ruck: 1 hit-up, 2 far side, 3 near side, 4 inside, 5 out back')),
+      row('Set play', '1 to 8', 'Chips above the pads', 'In a ruck: 1 hit-up, 2 far side, 3 near side, 4 inside, 5 out back, 6 block, 7 go wide, 8 dart')),
     table('Without it',
       row('Tackle', 'K, X or Space', 'Tackle', 'Get close first'), row('Dive tackle', 'L or C', 'Dive', 'Reaches further, slow to get up'),
-      row('Big hit', 'I or V', 'Big hit', 'Can shake the ball loose. In Full rules it can cost a penalty'), row('Switch player', 'J or Z', 'Switch', 'Picks someone near the ball')),
+      row('Big hit', 'I or V', 'Big hit', 'Can shake the ball loose. In Full rules it can cost a penalty'), row('Switch player', 'J or Z', 'Switch', 'Picks someone near the ball'), row('Defence', '1 to 4', 'Chips above the pads', '1 slide, 2 rush up, 3 umbrella, 4 drop back. The same key again: the team decides')),
     table('Kicking at goal',
       row('Aim', 'Left and right', 'Left thumb', 'Aim a little into the wind'), row('Kick', 'Hold K, X or Space', 'Hold Kick', 'Let go in the green')),
     h('p.note', 'Over the try line every button is Touch down. Kick at goal: aim until the arrow turns green, press Kick, then press it again when the bar is in the green. At a kick-off or drop-out, aim, hold Kick and let go. Escape pauses. A game controller works too: A pass, B or X kick, Y bomb, LB step, RB sprint, LT field goal.'),
@@ -160,7 +162,7 @@ export function credits(app, el) {
   wipe(el, h('div.panel.wide', h('header', back(app, 'home'), h('h2', 'Credits')), h('div.scroll.prose',
     h('p', 'EnJoey Rugby is a free family game. It is not connected to the NRL or to any club, league, nation or player. Player ratings are our own. Badges belong to their clubs and nations; some are original drawings.'),
     h('p', 'Squads are the 2026 line-ups as published in public team lists (Rugby League Project, Zero Tackle, nrl.com and International Rugby League match pages). Kit colours are our own approximations.'),
-    h('p', '3D drawing uses ', a('https://threejs.org', 'three.js'), ' (MIT licence). Movement comes from the ', a('http://mocap.cs.cmu.edu', 'CMU Graphics Lab motion capture database'), ', created with funding from NSF EIA-0196217. The commentator is an Australian speaker of the ', a('https://datashare.ed.ac.uk/handle/10283/3443', 'CSTR VCTK Corpus'), ' (University of Edinburgh, CC BY 4.0), through Piper. Crowd, kicks and whistle are recordings from Freesound by Quistard, paulw2k, Dan_AudioFile, Zabuhailo and Pablo-F (CC BY 3.0 and 4.0), D.jones, Sandermotions, bittermelonheart, musita182 (CC0), and Meta Open Sound (CC BY 4.0), shortened and mixed.'),
+    h('p', '3D drawing uses ', a('https://threejs.org', 'three.js'), ' (MIT licence). Movement comes from the ', a('http://mocap.cs.cmu.edu', 'CMU Graphics Lab motion capture database'), ', created with funding from NSF EIA-0196217. The two commentators have the voices of Australian speakers of the ', a('https://datashare.ed.ac.uk/handle/10283/3443', 'CSTR VCTK Corpus'), ' (University of Edinburgh, CC BY 4.0), spoken by Piper and Kyutai Pocket TTS (CC BY 4.0), and imitate nobody. Crowd, kicks and whistle are recordings from Freesound by Quistard, paulw2k, Dan_AudioFile, Zabuhailo and Pablo-F (CC BY 3.0 and 4.0), D.jones, Sandermotions, bittermelonheart, musita182 (CC0), and Meta Open Sound (CC BY 4.0), shortened and mixed.'),
     (() => { const box = h('details', h('summary', 'Player photos: who took them')), list = h('ul.credits'); box.append(h('p', 'From Wikimedia Commons, cropped to the player. Each is used under the licence shown, and the cropped picture may be shared under the same licence.'), list);
       box.addEventListener('toggle', async () => { if (list.childElementCount) return; try { for (const [who, file, url, by, lic, licUrl] of await (await fetch(new URL('../../data/image-credits.json', import.meta.url))).json()) list.append(h('li', h('b', who), ': ', url ? a(url, file) : file, ', by ', /^https?:/.test(by) ? a(by, by.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')) : by, ', ', licUrl ? a(licUrl, lic) : lic)); } catch { list.append(h('li', 'The list did not load. Please try again.')); } }); return box; })(),
     h('p', 'Joey’s photo and your settings stay on this device and in this page only. The game collects nothing.'))));

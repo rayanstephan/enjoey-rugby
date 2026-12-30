@@ -38,7 +38,7 @@ export function createMatch(o) {
     stats: [0, 1].map(() => ({ tries: 0, goals: 0, goalAttempts: 0, fieldGoals: 0, tackles: 0, missed: 0, metres: 0, breaks: 0, errors: 0, penalties: 0, possession: 0, sets: 0, completed: 0, kicks: 0, offloads: 0 })),
     players: [], ball: newBall(), pred: [], predT: 0,
     set: { team: 0, tackle: 0, of: 6, last: false, open: false, play: null }, ruck: null, line: null, front: 0, ref: { x: 0, z: 0 }, plan: null, tk: null, broke: false, passes: 0,
-    seen: -1, seenT: 0, restart: null, goalKick: null, tryAt: null, next: null, pause: 0, firstKick: 0, cut: 0,
+    seen: -1, seenT: 0, style: 'slide', dcall: [null, null], // how the side without the ball defends, and what a person has called restart: null, goalKick: null, tryAt: null, next: null, pause: 0, firstKick: 0, cut: 0,
     controllers: (drill ? [{ team: 0 }] : (o.humans ?? [])).map((h) => newController(h.team, h.name)),
     human: [false, false], steered: {}, events: [], tick: 0,
     lastPass: null, bunker: null, debug: o.debug ?? {}, drill,

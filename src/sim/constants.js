@@ -36,14 +36,15 @@ export const FORMATS = {
 // What each ruleset switches on. `retire` is the share of `ten` the defence goes back.
 // `grounded`: what a defender gets for grounding an attacking kick in his own in-goal ('twenty' | 'dropout').
 export const RULES = {
-  arcade: { retire: 0.5, knockOn: false, forward: false, offside: false, penalties: false, golden: false, wind: false, turbo: true, fire: true, jolt: 0.3, grounded: 'twenty', bunker: false },
+  arcade: { retire: 0.75, knockOn: false, forward: false, offside: false, penalties: false, golden: false, wind: false, turbo: true, fire: true, jolt: 0.3, grounded: 'twenty', bunker: false },
   full: { retire: 1, knockOn: true, forward: true, offside: true, penalties: true, golden: true, wind: true, turbo: false, fire: false, jolt: 0.13, grounded: 'twenty', bunker: true },
 };
 export const POINTS = { try: 4, conversion: 2, penalty: 2, field: 1, longField: 2 };
 // Celebrations after a try, and the set plays a side can call (index = the input's `play` value).
 export const CELEBRATIONS = ['plane', 'slide', 'dance', 'flex', 'spin', 'leap'];
 export const JOIN_IN = ['leap', 'flex', 'plane', 'leap', 'dance']; // what the others do when they get to him
-export const PLAYS = [null, 'hitup', 'far', 'near', 'crossover', 'back'];
+export const PLAYS = [null, 'hitup', 'far', 'near', 'crossover', 'back', 'block', 'wide', 'dart'];
+export const DEFENCES = [null, 'slide', 'rush', 'umbrella', 'drop']; // called with the same buttons while the other side has the ball
 
 // How long things take, seconds.
 export const TIMES = {
@@ -78,12 +79,16 @@ export const DIFFICULTY = {
 // Computer teammates of a human play at this level.
 // They defend well by themselves, best of all on easy, so somebody who only likes running with the ball gets a game.
 const mate = { ...DIFFICULTY.medium, speed: 1, err: 0.85, tackle: 7, win: 0.02, lead: 0.8, react: 0.2, up: 3.4, rush: 4, big: 0.02 };
-export const TEAMMATE = { easy: { ...mate, win: 0.03, tackle: 6 }, medium: mate, hard: mate };
+export const TEAMMATE = { easy: { ...mate, win: 0.07, tackle: 6.5 }, medium: { ...mate, win: 0.05 }, hard: mate };
 // Help for the person playing: added to their tackles, taken off tackles on them, their error multiplier,
 // and how readily their man takes hold of a runner by himself, per second.
 // wait: seconds after the ruck before somebody who was offside may join in.
 // reach, chase: how much further a person's tackler reaches (m), and how far he is steered on to the runner's line while the stick points his way.
 export const HELP = { easy: { win: 0.24, slip: 0.05, err: 0.45, grab: 9, wait: 1.1, reach: 0.5, chase: 0.6, hunt: 1.1 }, medium: { win: 0.08, slip: 0.04, err: 0.7, grab: 6, wait: 1.9, reach: 0.35, chase: 0.45, hunt: 1.06 }, hard: { win: 0, slip: 0, err: 0.95, grab: 3, wait: 2.6, reach: 0.22, chase: 0.3, hunt: 1.03 } };
+
+// A star made bigger (0 normal to 3 giant): taken off a tackler's chance, the least chance that is left, how far he drives on in the tackle,
+// how often he shakes off a man who has nobody helping him, and what he gains when he tackles.
+export const SIZE = { hold: [0, 0.16, 0.32, 0.48], least: [0.08, 0.07, 0.06, 0.05], drive: [0, 0.5, 1.1, 1.8], shake: [0, 0.12, 0.35, 0.6], tackle: [0, 0.05, 0.1, 0.16], reach: [0, 0.1, 0.22, 0.36] };
 
 // The power meter: `need` is where the kick starts to clear the bar, `sweet` where it starts to be over-hit.
 // Goal kicks. aim -1..1 turns the kick by up to `spread` either side of the middle of the posts.

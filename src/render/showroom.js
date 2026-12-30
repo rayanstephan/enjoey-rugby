@@ -9,7 +9,7 @@ import { makeBall } from './ball.js';
 import { Film } from './film.js';
 
 const { sin, cos, max, min, exp, tan, PI } = Math, CALM = matchMedia('(prefers-reduced-motion: reduce)');
-const loadStar = () => Promise.all([import('../star/body.js'), import('../star/anim.js'), import('../star/skills.js'), import('../star/look.js'), import('../star/looks.js'), import('../star/players.js'), import('../star/fine.js')]).then(async ([body, anim, skills, look, looks, players, fine]) => { await look.faceReady; return { make: body.makePlayerMesh, Animator: anim.Animator, Skills: skills.Skills, starLook: players.starLook, looks, touches: fine.touches }; });
+const loadStar = () => Promise.all([import('../star/body.js'), import('../star/anim.js'), import('../star/skills.js'), import('../star/look.js'), import('../star/looks.js'), import('../star/players.js'), import('../star/fine.js')]).then(async ([body, anim, skills, look, looks, players, fine]) => { await look.faceReady; return { make: body.makePlayerMesh, Animator: anim.Animator, Skills: skills.Skills, starLook: players.starLook, BULK: players.BULK, looks, touches: fine.touches }; });
 
 export class Showroom {
   constructor(renderer) {
@@ -50,7 +50,7 @@ export class Showroom {
     this.want = [info, kit]; if (this.star === null) return; // still on its way
     const S = this.star, t = this.skills?.t ?? 4.3; this.mesh?.dispose(); this.mesh = null; this.skills = null; this.h = info.height / 180;
     if (S) {
-      const look = S.starLook(info.look);
+      const look = { ...S.starLook(info.look), bulk: S.BULK[info.size ?? 0] };
       const id = (this.job = {}); S.looks.hairReady(look).then(() => { if (this.job !== id) return; this.mesh = S.make({ ...info, look }, kit, { detail: 2048, fine: true }); this.scene.add(this.mesh.group); this.anim = new S.Animator(this.mesh, 0.2); this.skills = new S.Skills(this.mesh, this.anim); this.skills.t = t; }).catch((e) => { console.warn(e); this.star = false; this.show(info, kit); });
     } else { this.mesh = makeSimple(info, kit, { detail: 1024 }); this.scene.add(this.mesh.group); this.anim = new SimpleAnimator(this.mesh, 0.2); this.anim.arm = this.anim.tuck = 1; }
   }
@@ -65,7 +65,7 @@ export class Showroom {
     } else if (this.mesh) { this.anim.update(dt, { speed: 0, forward: 0, side: 0, lean: 0, idle: true, carrying: true, tuck: 1 }); this.mesh.group.rotation.y = this.turn + 0.25; }
     const h = this.h ?? 1; let a = 0, d, y, rise;
     if (this.play) { const v = still || !k ? { around: 0.3, far: 5, look: 0.95 } : k.view; a = v.around; d = wide ? v.far * max(0.94, h) : max(3.1 * h / 0.5, 5.6) * (v.far / 5); y = wide ? v.look * h : v.look * h; rise = 0.75; }
-    else { const c = this.closeNow; y = h * (0.95 + c * 0.7); d = (wide ? 4.9 : 8.8) * (1 - c * 0.72); rise = y + 0.18 * (1 - c); if (!wide) y -= (1 - c * 0.76) * 0.98; }
+    else { const c = this.closeNow; y = h * (0.95 + c * 0.7); const g = max(1, h) ** 0.9; d = g * (wide ? 4.9 : 8.8) * (1 - c * 0.72); rise = y + 0.18 * (1 - c); if (!wide) y -= g * (1 - c * 0.76) * 0.98; } // in Big Back Mode the camera stands back
     if (this.play && !wide) d = max(d, (2.35 * h) / 0.52 / 2 / tan((this.cam.fov * PI) / 360));
     this.cam.position.set(sin(a) * d, rise, cos(a) * d); this.cam.lookAt(0, y, 0); this.far.value = d;
     if (this.back) { this.back.position.y = rise; this.back.rotation.y = 2.2 - this.slide / 70; }

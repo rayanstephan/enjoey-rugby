@@ -4,11 +4,11 @@ import { step, emptyInput, clockMinute, dirOf } from '../src/sim/index.js';
 import { newMatch, lineup, playMatch } from './helpers.js';
 import { newSet, countTackle, penalty, scoreTry } from '../src/sim/rules.js';
 import { wrapUp } from '../src/sim/ruck.js';
-import { gather, looseBall } from '../src/sim/actions.js';
+import { gather, looseBall, runAction, startTackle } from '../src/sim/actions.js';
 import { doKick, doPass, pickReceiver } from '../src/sim/kicks.js';
 import { startGoalKick } from '../src/sim/goalkick.js';
 import { newController, readController } from '../src/sim/control.js';
-import { makePlan } from '../src/sim/ai.js';
+import { makePlan, placeTeams } from '../src/sim/ai.js';
 import { startRuck } from '../src/sim/ruck.js';
 import { CELEBRATIONS } from '../src/sim/constants.js';
 
@@ -78,8 +78,17 @@ test('handover on the sixth tackle', () => {
     if (k === 6) { assert.equal(m.events.find((q) => q.type === 'handover').team, 1); assert.equal(m.ruck.team, 1); assert.deepEqual([m.set.team, m.set.tackle, m.set.of], [1, 0, 6]); } else assert.equal(m.set.team, 0);
   }
 });
-test('defence retires the full distance, half in arcade', () => {
-  for (const [rules, back] of [['full', 10], ['arcade', 5]]) { const { m, c } = open({ rules }); countTackle(m, c, 0, 0, { by: m.players[20].i }); assert.equal(m.line.team, 1); assert.equal(m.line.x, back); }
+test('defence retires the full distance, three quarters in arcade', () => {
+  for (const [rules, back] of [['full', 10], ['arcade', 7.5]]) { const { m, c } = open({ rules }); countTackle(m, c, 0, 0, { by: m.players[20].i }); assert.equal(m.line.team, 1); assert.equal(m.line.x, back); }
+});
+test('a side defends with a fullback behind, wingers on the edges and two markers', () => {
+  const { m, c } = open({ rules: 'full' }); countTackle(m, c, 0, 0, { by: m.players[20].i }); placeTeams(m); const D = m.players.filter((p) => p.team === 1), line = D.filter((p) => p.duty === 'line').sort((a, b) => a.lane - b.lane);
+  assert.equal(D.filter((p) => p.duty === 'marker').length, 2); assert.deepEqual(D.filter((p) => p.duty === 'back').map((p) => p.role), ['FB']); assert.equal(line.length, 10); assert.equal(line[0].role, 'WG'); assert.equal(line[9].role, 'WG');
+  assert.ok(D.find((p) => p.duty === 'back').x > m.line.x + 6); assert.ok(line.filter((p) => p.lane < 0).length === 5);
+});
+test('the bigger the star, the harder he is to bring down', () => {
+  const rate = (size) => { let n = 0, held = 0; for (let s = 1; s < 400; s++) { const m = newMatch({ seed: s, rules: 'arcade' }), c = m.players[5], p = m.players[20]; c.size = size; Object.assign(m, { phase: 'play', restart: null, broke: false }); Object.assign(c, { x: 0, z: 0, vx: 5 }); Object.assign(p, { x: 0.8, z: 0, onside: true, face: -Math.PI / 2 }); Object.assign(m.ball, { owner: c.i, held: true }); for (const q of m.players) if (q !== c && q !== p) q.x = q.team ? 45 : -45; startTackle(m, p, 'tackle'); for (let k = 0; k < 10; k++) { p.act && runAction(m, p); if (p.act?.tried || p.act?.type === 'down') break; } n++; if (m.tk) held++; } return held / n; };
+  const r = [0, 1, 2, 3].map(rate); for (let i = 1; i < 4; i++) assert.ok(r[i] < r[i - 1] - 0.05, r.map((v) => v.toFixed(2)).join(' ')); assert.ok(r[3] > 0.15);
 });
 test('carried into touch', () => {
   const { m, c, P } = open({ x: 10, z: 30 });

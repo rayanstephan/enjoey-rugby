@@ -13,7 +13,7 @@ export function newPlayer(i, team, slot, info) {
     i, team, slot, pos: slot.pos, role: slot.role,
     id: info.id, star: !!info.star, cele: info.cele || '', // cele: celebration style chosen in My player
     r: info.ratings,                 // { pac, str, tac, han, pas, kic, agi } 25..97
-    height: info.height ?? 184, left: info.foot === 'L',
+    height: info.height ?? 184, size: info.size ?? 0, left: info.foot === 'L',
     x: 0, z: 0, y: 0, vx: 0, vz: 0,
     face: 0,                         // heading: 0 looks along +z, PI/2 along +x
     lean: 0, stride: 0,              // for animation
@@ -90,7 +90,7 @@ export function separate(players) {
       if (dx > 0.6 || dx < -0.6 || b.bin > 0 || CLOSE[b.act?.type]) continue;
       const dz = b.z - a.z, d2 = dx * dx + dz * dz;
       if (d2 > 0.36 || d2 < 1e-9) continue;
-      const d = Math.sqrt(d2), push = (0.6 - d) * 0.5, wa = b.r.str / (a.r.str + b.r.str), ux = dx / d, uz = dz / d;
+      const d = Math.sqrt(d2), push = (0.6 - d) * 0.5, ma = a.r.str + 45 * (a.size ?? 0), mb = b.r.str + 45 * (b.size ?? 0), wa = mb / (ma + mb), ux = dx / d, uz = dz / d;
       a.x -= ux * push * 2 * wa; a.z -= uz * push * 2 * wa;
       b.x += ux * push * 2 * (1 - wa); b.z += uz * push * 2 * (1 - wa);
     }

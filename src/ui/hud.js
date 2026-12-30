@@ -6,7 +6,7 @@ import { drillOf } from '../data/drills.js';
 
 // Why a decision was given, in words a child can follow. Anything not listed is shown as it comes.
 const WHY = { offside: 'Offside', high: 'High tackle', full: 'Out on the full', short: 'Did not go ten', ruck: 'Holding down' };
-const PLAY = { 1: 'Hit-up', 2: 'Far side', 3: 'Near side', 4: 'Inside ball', 5: 'Out back', hitup: 'Hit-up', far: 'Far side', near: 'Near side', crossover: 'Inside ball', back: 'Out back' }; // set plays
+const PLAY = { hitup: 'Hit-up', far: 'Far side', near: 'Near side', crossover: 'Inside ball', back: 'Out the back', block: 'Block play', wide: 'Go wide', dart: 'Dummy-half dart', slide: 'Slide', rush: 'Rush up', umbrella: 'Umbrella', drop: 'Drop back for the kick', auto: 'Your team decides' }; // set plays, and ways to defend
 const SEEN = 'try conversion penaltygoal field penalty sixagain touch 4020 2040 knockon forward scrum handover heldup sinbin twenty dropout golden goal nogoal fire half full'.split(' '); // referee calls that have an event of their own
 
 export class Hud {
@@ -58,7 +58,7 @@ export class Hud {
         case 'full': this.big(9, h('div', h('b', 'Full-time'), h('strong', score(e.score)))); break;
         case 'call': if (e.text && !SEEN.includes(e.kind)) this.call(e.text, '', e.team ?? -1); break;
         case 'drill': this.dr[e.round - 1] = e.ok ? 'ok' : 'fail'; this.call(e.ok ? 'Got it!' : 'Missed', '', -1, e.ok ? 'good' : 'bad', 1.2); break;
-        case 'play': if (m.controllers.some((c) => c.team === e.team) && PLAY[e.kind]) this.caption({ text: `Play: ${PLAY[e.kind]}` }); break;
+        case 'play': if (m.controllers.some((c) => c.team === e.team) && PLAY[e.kind]) this.caption({ text: `${e.defence ? 'Defence' : 'Play'}: ${(this.sideNames && { far: this.sideNames()[0], near: this.sideNames()[1] }[e.kind]) ?? PLAY[e.kind]}` }); break;
       }
     }
   }

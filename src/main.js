@@ -1,7 +1,7 @@
 // Starts everything and runs the clock. The parts stay separate:
 //   sim/ rules and physics   render/ drawing   ui/ screens   input/ controls   audio/ sound and commentary   data/ teams
 import * as T from '../vendor/three.js';
-import { createMatch, step, dirOf, DT, FORMATIONS } from './sim/index.js';
+import { createMatch, step, dirOf, DT, FORMATIONS, PLAYS, DEFENCES } from './sim/index.js';
 import { findTeam, pickKits, pickLineup } from './data/teams.js';
 import { faceReady, loadStar, saveStar, starPlayer } from './data/joey.js';
 import { MatchView } from './render/view.js';
@@ -36,7 +36,7 @@ class App {
     this.quality = small ? 'low' : 'high'; this.maxRatio = Math.min(devicePixelRatio || 1, small ? 2 : 1.75); this.ratio = Math.min(this.maxRatio, 1.5);
     this.realReady = import('./star/players.js').then(async (p) => { await p.ready(); let simple = false; try { simple = localStorage.getItem('enjoey.simple') === '1'; } catch { /* storage is off */ } this.real = simple ? null : p; }).catch((e) => { console.warn('The realistic players did not load', e); this.real = null; });
     this.room = new Showroom(r); this.input = new Input($('touch')); this.input.onPause = () => this.pause();
-    this.hud = new Hud($('hud'), () => this.pause(), () => this.nextLook()); this.talk = new Commentary((c) => this.hud.caption(c), this.sound);
+    this.hud = new Hud($('hud'), () => this.pause(), () => this.nextLook()); this.hud.sideNames = () => this.view?.sideNames() ?? ['Far side', 'Near side']; this.talk = new Commentary((c) => this.hud.caption(c), this.sound);
     this.mode = 'menu'; this.acc = 0; this.slow = 0; this.frames = 0; this.time = 0;
     addEventListener('resize', () => this.resize()); addEventListener('orientationchange', () => setTimeout(() => this.resize(), 250));
     for (const t of ['pointerup', 'keydown', 'touchend']) addEventListener(t, () => this.sound.unlock(), { capture: true, passive: true });
@@ -87,7 +87,7 @@ class App {
     const kits = pickKits(teams[0], teams[1]);
     const humans = o.players === 'vs' ? [{ team: 0 }, { team: 1 }] : o.players === 'coop' ? [{ team: side }, { team: side }] : [{ team: side }]; this.nHumans = humans.length; this.replayIn = -1; this.lastPhase = '';
     this.match = createMatch({ format: o.format, rules: o.rules, weather: o.weather, difficulty: o.difficulty, half: o.half, seed: (Math.random() * 2 ** 31) | 0, humans,
-      lineups: this.lineups.map((l) => l.map((p) => ({ id: p.id, ratings: p.ratings, height: p.height, foot: p.foot, star: p.star, pos: p.pos, role: p.role, cele: p.cele }))), ...(o.extra ?? {}) });
+      lineups: this.lineups.map((l) => l.map((p) => ({ id: p.id, ratings: p.ratings, height: p.height, size: p.size, foot: p.foot, star: p.star, pos: p.pos, role: p.role, cele: p.cele }))), ...(o.extra ?? {}) });
     this.view = new MatchView(this.r, { match: this.match, lineups: this.lineups, kits, teams, quality: this.quality, real: this.real });
     this.hud.start(teams, kits, (i) => this.infoOf(i), this.nHumans); this.mode = 'match'; this.acc = 0; this.resize();
     $('menu').className = ''; this.input.setActive(true); document.activeElement?.blur(); this.sound.whistle(1); this.talk.lineupHas = this.lineups.some((l) => l.some((p) => p.star)); if (!this.match.drill) this.talk.start(this.match, this.matchTeams.map((t) => t.id)); this.view.look = this.opts.look ?? 'behind'; this.view.mine = side; this.tune = -1;
@@ -147,7 +147,7 @@ class App {
     if (m.phase === 'ruck' || m.phase === 'scrum') own = m.ruck?.team ?? own; else if (m.phase === 'set' && m.restart) own = m.restart.team; else if (p) own = p.team; else if (b.target >= 0) own = b.lastTeam; else if (b.kick) own = 1 - b.kick.team;
     { const p = m.players[m.controllers[0]?.player]; if (p) this.input.setEnergy(m.rules === 'arcade' ? (p.spent ? Math.min(0.2, p.turbo) : p.turbo) : p.stamina); }
     if (m.phase === 'goalkick') this.input.mode(m.goalKick?.human && (m.goalKick.ctrl ?? 0) === 0 && m.goalKick.stage === 'aim' ? (m.goalKick.charge >= 0 ? 'goalpower' : 'goalkick') : 'watch'); else { const c = m.players[m.ball.owner], line = c && m.phase === 'play' && own === me && m.controllers[0]?.player === c.i && c.x * (c.team === 0 ? 1 : -1) * m.ends > m.pitch.length / 2; this.input.mode(line ? 'ingoal' : own === me ? 'play' : 'defend'); }
-    this.input.setPlays(own === me && (m.phase === 'ruck' || (m.phase === 'set' && m.restart?.type === 'tap'))); // set plays: the touch side with the ball
+    { const call = m.phase === 'ruck' || (m.phase === 'set' && m.restart?.type === 'tap'); this.input.setPlays(m.drill ? null : own === me ? (call ? 'attack' : null) : m.phase === 'ruck' || m.phase === 'scrum' ? 'defence' : null, own === me ? PLAYS.indexOf(m.set.play ?? '-') : DEFENCES.indexOf(m.dcall?.[me] ?? '-')); }
     this.input.setSides(this.view.sideNames()); this.input.setDrop(!!p && p.i === m.controllers[0]?.player && m.phase === 'play' && Math.hypot((dirOf(m, me) * m.pitch.length) / 2 - p.x, p.z) < 4 * m.pitch.ten);
   }
   frame(t) {

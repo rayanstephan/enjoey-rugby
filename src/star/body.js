@@ -146,6 +146,7 @@ function shape(L, look, mix, level) {
   D.faces.forEach((f, k) => { const w = (mix[f] ?? 0) / 6000; if (!w) return; const o = k * n * 3; for (let i = 0; i < n; i++) { const a = (ids ? ids[i] : i) * 3, b = o + i * 3; p[a] += L.face[b] * w; p[a + 1] += L.face[b + 1] * w; p[a + 2] += L.face[b + 2] * w; } });
   if (Array.isArray(look.face)) { if (level < 0) shapeScalp(look.face, p); else shapeFace(level, look.face, p); }
   if (look.wide || look.build) for (let i = 0; i < p.length; i += 3) fill(look, p, i);
+  if (look.bulk) for (let i = 0; i < p.length; i += 3) solid(p, i, look.bulk); // Big Back Mode
   if (level >= 0) { hang(L, p); ease(L, p); }
   return p;
 }

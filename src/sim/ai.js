@@ -47,40 +47,64 @@ export function readBall(m) {
 
 // ---- Defence: who stands where ---------------------------------------------------------------------------
 
+// How a side defends. A person calls it (m.dcall), otherwise the computer chooses by where play is.
+//  slide:    come up together and drift across with the ball    rush: straight up and hard, in their faces
+//  umbrella: the wide men come up first and push play back inside    drop: wingers and fullback back for a kick
+export function defenceStyle(m, team) {
+  const call = m.dcall?.[team]; if (call) return call;
+  const d = dirOf(m, other(team)), up = (m.ruck?.x ?? 0) * d, X = m.pitch.length / 2, s = m.set;
+  if (s.last && X - up > 1.5 * m.pitch.ten) return 'drop';
+  if (X - up < 2.2 * m.pitch.ten) return 'slide';
+  return up < 0 && s.tackle > 0 && ((m.ruck?.id ?? 0) + team) % 3 !== 0 ? 'rush' : ((m.ruck?.id ?? 0) + team) % 4 === 1 ? 'umbrella' : 'slide';
+}
+
 export function setDefence(m, team, ref, { markers = false, by = -1 } = {}) {
-  const W = m.pitch.width / 2, list = m.players.filter((p) => p.team === team && fit(p));
-  m.ref = { x: ref.x, z: ref.z };
+  const list = m.players.filter((p) => p.team === team && fit(p)), d = dirOf(m, other(team)), togo = m.pitch.length / 2 - ref.x * d;
+  m.ref = { x: ref.x, z: ref.z }; m.style = defenceStyle(m, team);
   for (const p of list) p.duty = 'line';
   const fb = list.find((p) => p.role === 'FB' && p.i !== by) ?? list.find((p) => p.pos === 'BK' && p.i !== by) ?? list[0];
   fb.duty = 'back';
-  const last = m.set.last && m.set.team !== team;
-  if (last) for (const p of list) if (p.role === 'WG' && p !== fb && p.i !== by) p.duty = 'wing';
+  // Wingers stand in the line. For a kick they both drop back, and on the tackle before it the one on the far side already does.
+  const t = m.set.team !== team ? m.set.tackle : 0, drop = m.style === 'drop' && togo > 0.8 * m.pitch.ten;
+  for (const p of list) if (p.role === 'WG' && p !== fb && p.i !== by && (drop || (t === 3 && togo > 2 * m.pitch.ten && Math.sign(p.slot.z) !== Math.sign(ref.z || 1)))) p.duty = 'wing';
   if (markers) {
-    // The tackler and the next man in.
-    const near = list.filter((p) => p.duty === 'line' && p.role !== 'WG').sort((a, b) => (b.i === by) - (a.i === by) || dist(a, ref) - dist(b, ref));
+    // The tackler and the next forward in. Nobody comes in from the edge to do it.
+    const far = (p) => dist(p, ref) + (p.i === by ? -99 : 0) + (p.pos === 'FW' ? (p.role === 'SR' ? 3 : 0) : p.pos === 'HF' ? 9 : 16);
+    const near = list.filter((p) => p.duty === 'line' && (p.role !== 'WG' || p.i === by)).sort((a, b) => far(a) - far(b));
     m.ruck.markers = near.slice(0, m.format === 7 ? 1 : 2).map((p) => p.i);
     near.slice(0, m.ruck.markers.length).forEach((p, k) => { p.duty = 'marker'; p.lane = k; });
   }
   spreadLine(m, list, ref, markers);
 }
 
-// Share the width out between the men in the line.
+// The line as it stands in a real match: wingers on the edges, then centres, second-rowers and halves, the big men in the middle. The same number
+// either side of the ball when it is in the middle, fewer on the short side when it is not; close together at the ruck and wider apart further out.
 export function spreadLine(m, list, ref, markers) {
-  const W = m.pitch.width / 2, line = list.filter((p) => p.duty === 'line').sort((a, b) => a.z + a.slot.z * W * 1.2 - b.z - b.slot.z * W * 1.2);
-  const n = line.length, gap = n > 1 ? Math.min((W * 2 - 3) / (n - 1), 9) * (markers ? 0.84 : 0.95) : 0;
-  const half = (gap * (n - 1)) / 2, mid = clamp(ref.z * 0.6, -W + 1.6 + half, W - 1.6 - half);
-  line.forEach((p, k) => { p.lane = (n > 1 ? mid - half + gap * k : ref.z * 0.5); });
+  const W = m.pitch.width / 2, S = clamp(W / 34, 0.66, 1), mid = (p) => (Math.abs(p.slot.z) < 0.24 ? 1 : 0);
+  const line = list.filter((p) => p.duty === 'line').sort((a, b) => (mid(a) && mid(b) ? a.z - b.z : a.slot.z - b.slot.z) || a.i - b.i), n = line.length;
+  if (!n) return;
+  const left = W + ref.z, share = clamp(left / (2 * W), 0, 1), few = Math.min(2, n >> 1); let k = clamp(Math.round(n * (0.5 + (share - 0.5) * 0.86)), few, n - few);
+  if (n < 2) k = 1;
+  const wings = m.players.some((p) => list.includes(p) && p.duty === 'wing');
+  const side = (men, s) => { // men: from the ruck outwards
+    const wide = Math.max(1.5, W - s * ref.z - (wings ? 5 : 3.4) * S), first = markers ? 2.1 * S : 1.5 * S, c = men.length; // the last man stands a few metres in from the touchline
+    const reach = Math.min(wide, first + (c - 1) * 7.6 * S);
+    men.forEach((p, q) => { const t = c > 1 ? q / (c - 1) : 0; p.lane = clamp(ref.z + s * (first + Math.max(0, reach - first) * (0.86 * t + 0.14 * t * t)), -W + 1.2, W - 1.2); });
+  };
+  side(line.slice(0, k).reverse(), -1); side(line.slice(k), 1);
 }
 
 // ---- Attack: the plan for the next play ----------------------------------------------------------------------
 
+// Everyone has a place either side of the ruck: a pod of middle forwards close in, a half behind them, then second-rower, centre and winger
+// out to each touchline, all in a flat line a few metres back, and the fullback behind the play, free to join on either side.
 export function makePlan(m, team, play = null) {
   const r = m.ruck, P = m.pitch, X = P.length / 2, W = P.width / 2, d = dirOf(m, team), up = r.x * d, s = m.set, S = clamp(W / 34, 0.66, 1);
   const free = m.players.filter((p) => p.team === team && fit(p) && p.i !== r.pl && p.i !== r.dh && !(r.scrum && p.pos === 'FW'));
   const open = Math.abs(r.z) > W * 0.3 ? -Math.sign(r.z) : rnd(m) < 0.5 ? -1 : 1;
   let side = rnd(m) < 0.82 || r.scrum ? open : -open; const R = rnd(m);
-  const cost = (p) => dist(p, r) + p.carries * 2.4 + (p.act?.lock ? 6 : 0) + (p.pos === 'FW' ? 0 : p.role === 'CE' ? 9 : 16) - p.stamina * 4;
-  const fw = [...free].sort((a, b) => cost(a) - cost(b)), halves = free.filter((p) => p.pos === 'HF').sort((a, b) => dist(a, r) - dist(b, r));
+  const cost = (p) => dist(p, r) + p.carries * 2.4 + (p.act?.lock ? 6 : 0) + (p.pos === 'FW' ? (p.role === 'SR' ? 4 : 0) : p.role === 'CE' ? 9 : 16) - p.stamina * 4;
+  const fw = [...free].sort((a, b) => cost(a) - cost(b)), halves = free.filter((p) => p.pos === 'HF');
   const near = X - up < 1.3 * P.ten;
   let kind = 'hitup';
   if (s.last && !r.scrum) kind = X - up < 2 * P.ten && R < 0.4 ? (R < 0.22 ? 'shift' : 'hitup') : 'kick';
@@ -94,37 +118,45 @@ export function makePlan(m, team, play = null) {
   if (wantsFieldGoal(m, team, r) && s.tackle >= 2) kind = 'kick';
   if (up < -X + 1.6 * P.ten && kind === 'shift' && !r.scrum) kind = 'hitup'; // play it safe on our own line
   if (!halves.length && kind !== 'dart') kind = 'hitup';
-  // A called set play replaces the shape (but never a kick): far and near shift the ball to that touchline.
-  if (play && kind !== 'kick') {
-    if (play === 'far' || play === 'near') { side = play === 'far' ? -1 : 1; kind = halves.length && up >= -X + 1.6 * P.ten ? 'shift' : 'hitup'; } else kind = 'hitup';
+  // A called set play replaces the shape (but never a computer's kick): far and near shift the ball to that touchline.
+  const wide = ['far', 'near', 'block', 'wide'];
+  if (play && (kind !== 'kick' || m.human[team])) {
+    if (wide.includes(play)) { if (play === 'far' || play === 'near') side = play === 'far' ? -1 : 1; else side = open; kind = halves.length && (up >= -X + 1.6 * P.ten || m.human[team]) ? 'shift' : 'hitup'; }
+    else kind = play === 'dart' ? 'dart' : 'hitup';
   }
-  const plan = { team, kind, side, first: -1, spots: {}, play };
-  const put = (p, z, depth) => { if (p && !(p.i in plan.spots)) plan.spots[p.i] = { z: clamp(r.z + z * S, -W + 1.2, W - 1.2), depth }; };
+  const plan = { team, kind, side, first: -1, spots: {}, play, targets: [] }, at = (z) => clamp(z, -W + 1.2, W - 1.2);
+  const put = (p, z, depth) => { if (p && !(p.i in plan.spots)) plan.spots[p.i] = { z: at(r.z + z * S), depth }; };
+  const set = (p, z, depth) => { if (p) plan.spots[p.i] = { z: at(z), depth }; };
+  const hb = halves.find((p) => p.role === 'HB') ?? halves[0], fe = halves.find((p) => p !== hb), fb = free.find((p) => p.role === 'FB');
+  const pod = fw.filter((p) => p.pos === 'FW' && p.role !== 'SR'); for (const p of fw) if (pod.length < 2 && !pod.includes(p) && p.pos === 'FW') pod.push(p); if (!pod.length) pod.push(...fw.filter((p) => p.pos !== 'HF' && p !== fb).slice(0, 1)); if (!pod.length) pod.push(fw[0]);
+  const lead = kind === 'shift' && hb && fe && Math.sign(fe.slot.z) === side && dist(fe, r) + 4 < dist(hb, r) ? fe : hb, half2 = lead === hb ? fe : hb; // whichever half is handy
   if (kind === 'kick') {
-    const k = halves.concat(free.filter((p) => p.pos === 'BK' && dist(p, r) < 14)).sort((a, b) => b.r.kic - a.r.kic - (dist(a, r) < 25 ? 6 : 0) + (dist(b, r) < 25 ? 6 : 0))[0];
+    const k = halves.concat(free.filter((p) => p.pos === 'BK' && dist(p, r) < 14)).sort((a, b) => b.r.kic - a.r.kic - (dist(a, r) < 25 ? 6 : 0) + (dist(b, r) < 25 ? 6 : 0))[0] ?? pod[0];
     plan.first = k.i; put(k, side * 4.5, 10);
-    put(fw[0], side * 3, 4); put(fw[1], -side * 5, 5);
+    put(pod.find((p) => p !== k), side * 3, 3.6); put(pod.filter((p) => p !== k)[1], -side * 5, 4.4);
   } else if (kind === 'shift') {
-    const h = halves[0], h2 = halves[1];
-    plan.first = h.i; put(h, side * 6.5, 5);
-    put(h2, side * 14, 7); put(fw.find((p) => p !== h && p !== h2), side * 4, 3.2);
-    put(fw.filter((p) => p !== h && p !== h2)[1], -side * 6, 5.5);
-    put(free.find((p) => p.role === 'FB'), side * 20, 10);
+    plan.first = lead.i; put(lead, side * 6.5, 4.2);
+    put(pod.find((p) => p !== lead), side * 3.6, 2.8); put(half2, side * 13.5, 5);
+    put(pod.filter((p) => p !== lead)[1], -side * 5.5, 4.4); put(fb, side * 17, 8.5);
+  } else if (kind === 'dart') {
+    plan.first = pod[0].i; put(pod[0], side * 3.4, 2.6); put(pod[1], -side * 3.4, 2.8); put(hb, side * 8, 4.6); put(fe, -side * 9, 5); put(fb, side * 1.5, 7);
   } else {
-    const f = fw[0];
-    plan.first = f.i; put(f, side * 5.2, 6.5);
-    put(fw[1], side * 9, 7); put(fw[2], -side * 5.5, 6.5);
-    put(halves[0], side * 7.5, 10.5); put(halves[1], -side * 9, 9);
-    put(free.find((p) => p.role === 'FB'), side * 2, 13);
+    plan.first = pod[0].i; put(pod[0], side * 5, 5.6); put(pod[1], side * 9, 5.2); put(pod[2], -side * 5.5, 5);
+    put(hb, side * 7.5, 8); put(fe, -side * 10, 6.4); put(fb, side * 2, 11);
   }
-  // hitup: a forward runs hard and straight at the dummy half. crossover: a runner angles back inside, against the grain.
-  // back: a decoy runs a flat line and the receiver stands deeper behind him.
-  if (play && kind === 'hitup' && fw.length) {
-    const f = fw[0], h = halves[0] ?? fw[1] ?? f, at = (z) => clamp(z, -W + 1.2, W - 1.2);
-    if (play === 'hitup') { plan.first = f.i; plan.spots[f.i] = { z: r.z, depth: 1.2 }; }
-    else if (play === 'crossover') { plan.first = h.i; plan.spots[h.i] = { z: at(r.z - side * 4.5 * S), depth: 2.2 }; }
-    else { plan.first = h.i; plan.spots[h.i] = { z: r.z, depth: 7 }; if (f !== h) plan.spots[f.i] = { z: at(r.z + side * 6 * S), depth: 0.8 }; }
+  // The edges, from what room there is on each side.
+  for (const e of [-1, 1]) {
+    const men = free.filter((p) => !(p.i in plan.spots) && p.slot.z * e > 0.02 || (!(p.i in plan.spots) && Math.abs(p.slot.z) <= 0.02 && e === -side)).sort((a, b) => Math.abs(b.slot.z) - Math.abs(a.slot.z)), room = Math.max(4, W - 2 - e * r.z); // widest first
+    men.forEach((p, k) => { const from = Math.min(room, Math.max(room - k * Math.min(8.5 * S, room / (men.length + 0.6)), 3)); set(p, r.z + e * from, 3.8 + Math.min(from, 30) * 0.05); });
   }
+  // The called plays, on top of that shape.
+  const f = pod[0], h = lead ?? pod[1] ?? f, edge = free.filter((p) => p.slot.z * side > 0 && p !== h && p !== fb && p !== half2), sr = edge.find((p) => p.role === 'SR') ?? edge.find((p) => p.role === 'CE') ?? pod.find((p) => p !== h);
+  if (play === 'hitup' && kind === 'hitup') { plan.first = f.i; plan.spots[f.i] = { z: r.z, depth: 1.2 }; } // straight at the dummy half
+  else if (play === 'crossover' && kind === 'hitup') { plan.first = h.i; set(h, r.z - side * 4.5 * S, 2.2); } // back inside, against the grain
+  else if (play === 'back' && kind === 'hitup') { plan.first = h.i; set(h, r.z, 6.4); if (f !== h) set(f, r.z + side * 6 * S, 0.8); } // a decoy flat, the receiver behind him
+  else if (play === 'block' && kind === 'shift') { // lead runner on the half's shoulder, the fullback sweeping round behind him
+    set(h, r.z + side * 7 * S, 4); if (sr) { set(sr, r.z + side * 13 * S, 3); plan.targets.push(sr.i); } if (fb) { set(fb, r.z + side * 15.5 * S, 7); plan.targets.push(fb.i); }
+  } else if (play === 'wide' && kind === 'shift') { set(h, r.z + side * 8 * S, 4); if (half2) set(half2, r.z + side * 16 * S, 4.6); }
   return plan;
 }
 
@@ -147,7 +179,8 @@ function formUp(m, p) {
   const s = plan.spots[p.i];
   let z, depth;
   if (s) ({ z, depth } = s);
-  else { z = clamp(p.slot.z * (W - 1.4) + r.z * 0.12, -W + 1.2, W - 1.2); depth = 5 + Math.min(Math.abs(z - r.z), 30) * 0.12; }
+  else { z = clamp(p.slot.z * (W - 1.4) + r.z * 0.12, -W + 1.2, W - 1.2); depth = 4 + Math.min(Math.abs(z - r.z), 30) * 0.05; }
+  if ((r.stage === 'wait' || r.stage === 'pick' || (r.stage === 'heel' && r.t > 0.1)) && p.role !== 'FB' && depth > 2.4) depth = Math.max(2.2, depth - 2); // on the move as the ball is played
   let x = r.x - d * depth;
   // The runner times his run to hit the ball on the move.
   if (plan.first === p.i && plan.kind === 'hitup' && !r.tap && ((r.stage === 'heel' && r.t > 0.14) || r.stage === 'wait' || r.stage === 'pick')) x = r.x - d * 1.4;
@@ -163,11 +196,12 @@ function support(m, p, c, rank) {
   if (rank < 2 && (m.broke || !s)) {
     const w = p.z < c.z || (Math.abs(p.z - c.z) < 1 && p.i % 2) ? -1 : 1;
     z = clamp(c.z + w * (4.2 + rank * 2.5), -W + 1, W - 1);
-    depth = 2.4 + rank * 1.2;
+    depth = 1.4 + rank * 0.9;
   } else {
     // Keep a pass width away from him.
     if (Math.abs(z - c.z) < 4) z = clamp(c.z + (z < c.z ? -4 : 4), -W + 1, W - 1);
-    depth = 2.2 + Math.min(Math.abs(z - c.z), 34) * 0.17;
+    // In line with the ball, a step or two behind it: a pass goes across the field, not back. The fullback trails the play.
+    depth = p.role === 'FB' && !m.broke ? 5 : 1.05 + Math.min(Math.abs(z - c.z), 34) * 0.05;
   }
   const x = clamp(c.x + c.vx * 0.3 - d * depth, -X, X), far = hyp(x - p.x, z - p.z);
   go(p, x, z, far > 1.6 && (Math.abs(p.z - c.z) < 26 || (p.x - c.x) * d > -1));
@@ -175,7 +209,7 @@ function support(m, p, c, rank) {
 
 function defend(m, p, c, lv, info) {
   const d = dirOf(m, other(p.team)), P = m.pitch, X = P.length / 2, W = P.width / 2; // d: the way the attack is going
-  const ahead = (p.x - c.x) * d, D = dist(p, c), late = m.phase !== 'play';
+  const ahead = (p.x - c.x) * d, D = dist(p, c), late = m.phase !== 'play', style = m.dcall?.[p.team] ?? m.style ?? 'slide';
   if (late) {
     const r = m.ruck;
     if (p.duty === 'marker') {
@@ -183,8 +217,8 @@ function defend(m, p, c, lv, info) {
       return go(p, x, r.z + (k ? 0.35 : 0) * (m.plan?.side ?? 1), dist(p, r) > 4);
     }
     let x = m.line.x + d * 0.35, z = p.lane;
-    if (p.duty === 'back') { x = d * Math.min(r.x * d + (m.set.last ? 30 : 21) * kickScale(m) + (P.ten - 6), X + 1); z = r.z * 0.6 + (m.plan?.side ?? 0) * 3; }
-    if (p.duty === 'wing') { x = d * Math.min(m.line.x * d + 13 * kickScale(m), X + 0.5); z = Math.sign(p.slot.z) * (W - 6); }
+    if (p.duty === 'back') { const ln = m.line.x * d; x = d * Math.max(ln + 4, Math.min(ln + (style === 'drop' ? 24 : m.set.tackle < 3 ? 14 : 17) * kickScale(m), X + 1.5)); z = r.z * 0.7 + (m.plan?.side ?? 0) * 3; } // behind his line, in goal when they defend their own
+    if (p.duty === 'wing') { x = d * Math.min(m.line.x * d + (style === 'drop' ? 15 : 7) * kickScale(m), X + 0.5); z = Math.sign(p.slot.z) * (W - 6); }
     return go(p, x, z, hyp(x - p.x, z - p.z) > 2.2);
   }
   if (!p.onside) return go(p, m.line.x + d * 0.8, p.z, true); // get back first
@@ -199,7 +233,7 @@ function defend(m, p, c, lv, info) {
     return go(p, clamp(x, -X - P.inGoal, X + P.inGoal), clamp(z, -W, W), (ahead < 1 || D < lv.rush || m.broke || !m.plan));
   }
   if (p.duty === 'back') {
-    const x = d * Math.min(c.x * d + 15 * kickScale(m), X - 0.5);
+    const x = d * Math.min(c.x * d + (style === 'drop' ? 21 : 14) * kickScale(m), X + (X - c.x * d < 9 ? 2.5 : -0.5));
     return go(p, x, clamp(c.z * 0.82, -W + 2, W - 2), hyp(x - p.x, c.z * 0.82 - p.z) > 6);
   }
   if (p.duty === 'wing') {
@@ -208,22 +242,23 @@ function defend(m, p, c, lv, info) {
   }
   if (p.duty === 'marker') return go(p, c.x + d * 1.4, lerp(p.z, c.z, 0.7), D > 5);
   // The line: come up together, slide with the ball, and look after the man opposite.
-  let z = clamp(p.lane + clamp(c.z - m.ref.z, -20, 20) * (0.5 + 0.28 * lv.lead), -W + 1.4, W - 1.4), best = 5.5, man = null;
+  let z = clamp(p.lane + clamp(c.z - m.ref.z, -20, 20) * (0.5 + 0.28 * lv.lead) * (style === 'rush' ? 0.75 : style === 'umbrella' ? 0.85 : 1.12), -W + 1.4, W - 1.4), best = 5.5, man = null;
   for (const o of m.players) {
     if (o.team === p.team || o === c || !fit(o) || (o.x - c.x) * d < -14) continue;
     const g = Math.abs(o.z - z);
     if (g < best) { best = g; man = o; }
   }
   if (man) z = lerp(z, man.z + Math.sign(c.z - man.z) * 0.9, 0.3 + 0.35 * lv.lead);
-  const x = d * Math.min(Math.max(m.front * d, c.x * d + 0.8), X + 0.3);
+  const bow = style === 'umbrella' ? Math.min(3.2, Math.abs(z - c.z) * 0.13) : style === 'rush' ? Math.max(0, 1.2 - Math.abs(z - c.z) * 0.08) : 0; // umbrella: the wide men are ahead of the middle
+  const x = d * Math.min(Math.max(m.front * d - bow, c.x * d + 0.8), X + 0.3);
   go(p, x, z, hyp(x - p.x, z - p.z) > (lv.lead > 0.9 ? 1.6 : 2.6));
 }
 
 // The defensive line moves up as one.
 export function moveLine(m) {
   const team = other(attackers(m)), d = dirOf(m, other(team)), lv = levelOf(m, team), b = m.ball;
-  const to = b.x * d + 1, now = m.front * d;
-  m.front = d * (now > to ? Math.max(to, now - lv.up * DT) : Math.min(to, now + 7 * DT));
+  const to = b.x * d + 1, now = m.front * d, pace = { rush: 1.5, umbrella: 1.15, slide: 0.95, drop: 0.85 }[m.dcall?.[team] ?? m.style] ?? 1;
+  m.front = d * (now > to ? Math.max(to, now - lv.up * pace * DT) : Math.min(to, now + 7 * DT));
 }
 
 // A ball in the air or on the ground: who goes for it, who covers.
@@ -345,12 +380,14 @@ function onBall(m, p, lv) {
     let s = Math.min(room(m, o), 12) - back * 0.35 - Math.max(0, L - 12) * 0.25 + rndN(m) * 0.8 * lv.err;
     if (plan?.kind === 'shift' && !m.broke && Math.sign(o.z - p.z) === plan.side) s += 1.6;
     if (o.pos === 'BK') s += 0.4;
+    if (plan?.targets?.includes(o.i) && plan.first === p.i) s += 2.4;                      // the lead runner, or the fullback behind him
+    if (plan?.play === 'wide' && !m.broke && Math.sign(o.z - p.z) === plan.side) s += 0.12 * L; // on through the hands to the wing
     if (o.star && m.human[p.team]) s += 0.6; // look for Joey
     if (s > ps) { ps = s; q = o; }
   }
   if (q) {
     // The more often it has been thrown about already, the better the pass has to be.
-    const spare = plan?.kind === 'shift' ? 2 : 0;
+    const spare = plan?.play === 'wide' ? 4 : plan?.kind === 'shift' ? 2 : 0;
     const need = (press < 2.5 ? 1 : press < 5 ? 2 : 4) + (runner ? 7 : p.pos === 'FW' ? 2.5 : 0) + Math.max(0, m.passes - spare) * 1.4 + (m.broke && press > 4 ? 4 : 0);
     if (ps > mySpace + need && rnd(m) < 0.8) return { type: 'pass', to: q.i, err: lv.err };
   }

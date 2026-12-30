@@ -1,44 +1,529 @@
-{"welcome":["calm",["G'day and welcome to EnJoey Rugby!","Good evening, and welcome. What a night for footy!","The crowd is in, the players are out. Let's play some footy!"]],
-"kickoff":["up",["And we are under way!","The ball is in the air, and we're off!","Here we go!"]],
-"second":["up",["The second half is under way!","Forty more minutes of footy. Here we go again!"]],
-"half":["mid",["That's half time. Time for the oranges.","And there's the hooter for half time."]],
-"full":["up",["That's full time! What a game!","There's the hooter! It's all over!"]],
-"joey":["mid",["Keep an eye on Joey tonight. This kid can play!","And young Joey is out there. The crowd loves him."]],
-"try":["goal",["He's over! He's in! That's a try!","Try time! You little beauty!","He crashes over the line! What a try!","They can't stop him! Try!","He's put it down! Get in there!","That's a cracker of a try!"]],
-"hattrick":["goal",["That's a hat trick! Unbelievable!"]],
-"conversion":["up",["Straight through the middle! Two more points.","The flags are up! Great kick.","Never in doubt. He's nailed it."]],
-"noconversion":["mid",["He's pulled it wide. Just the four points.","No good. It drifted across the face."]],
-"penaltygoal":["up",["He kicks the penalty. Two points!","That's gone right over the black dot!"]],
-"nopenaltygoal":["mid",["He's missed the penalty! That could be costly.","Wide of the posts! No good."]],
-"field":["goal",["Field goal! What a clutch play!","He's slotted the drop goal! One point!"]],
-"nofield":["mid",["The drop kick is off target.","No, he's shanked that one."]],
-"hit":["up",["Oh, what a hit!","He's smashed him! Right in the ribs!","Bang! That rattled the teeth!","He got absolutely hammered there!"]],
-"break":["up",["He's through! He's away!","He's found a gap! Look at him go!","Line break! He's got open space!","See you later! He's gone straight through!"]],
-"intercept":["up",["He's picked it off! Intercept!","He read that like a book!"]],
-"kick4020":["up",["That's a forty twenty! What a kick!"]],
-"kick2040":["up",["That's a twenty forty! Brilliant kick!"]],
-"knockon":["mid",["Oh, he's dropped it cold.","Knock on! He won't want to see that again.","He's spilled it! Butter fingers."]],
-"forward":["mid",["No, that's gone forward.","Forward pass. The ref got that one right."]],
-"heldup":["up",["Held up! He couldn't get it down!","They've held him up over the line! Great defence!"]],
-"sinbin":["up",["He's off to the sin bin! Ten minutes!","He's got to go! Ten in the bin."]],
-"penalty":["mid",["Penalty! The ref has seen enough.","The whistle goes. That's a penalty."]],
-"scrum":["mid",["Scrum time. The big boys pack down.","Here come the forwards for the scrum."]],
-"last":["mid",["That's the last. They hand it over.","They held them out for the full set!"]],
-"fire":["up",["They are on fire tonight!","Two in a row! They're red hot!"]],
-"golden":["up",["It's golden point! Next score wins it!"]],
-"siren":["up",["There's the siren! This is the last play!"]],
-"post":["up",["Off the upright!","It's hit the post! Unlucky!"]],
-"step":["up",["Oh, look at the footwork!","He's left him grasping at thin air!","What a step!"]],
-"bunker":["mid",["We're going upstairs. Let's have a look in the bunker."]],
-"bunkerTry":["goal",["The bunker says try!"]],
-"bunkerNo":["mid",["No try! The bunker has taken it away."]],
-"bomb":["up",["He's put up a bomb!","Up it goes, miles into the air!","That's a towering kick!"]],
-"kick":["mid",["He puts the boot into it.","He kicks for territory.","That's a handy kick downfield."]],
-"grubber":["mid",["Little grubber through!","He stabs it in behind the line."]],
-"carry":["mid",["Hits it up hard.","He takes it to the line.","Good strong carry.","He's a hard man to bring down."]],
-"tackled":["mid",["Good tackle.","Wrapped him up nicely.","And he is brought down.","No way through there.","Solid defence.","They're queuing up to tackle him."]],
-"tackle2":["mid",["Second tackle."]],"tackle3":["mid",["Third tackle."]],"tackle4":["mid",["Fourth."]],"tackle5":["mid",["Fifth and last coming up!"]],
-"close":["up",["They're knocking on the door here!","Only metres out now!"]],
-"offload":["up",["He gets the offload away!","Beautiful offload!"]],
-"miss":["up",["He's bumped him off!","He's slipped straight off him!"]],
-"goalkick":["calm",["He lines it up. The crowd goes quiet.","He takes a deep breath."]]}
+{
+ "caller": {
+  "welcome": [
+   "mid",
+   [
+    "G'day, footy fans, and welcome to EnJoey Rugby! It is a cracking night for footy!",
+    "The lights are on, the crowd is up, and it is footy time! Welcome along!",
+    "Good evening everybody, and what a night for rugby league! Strap yourselves in!"
+   ]
+  ],
+  "kickoff": [
+   "up",
+   [
+    "It's a long one, it's a deep one, and we are away!",
+    "Here we go! Ball in the air, and it is on!",
+    "The whistle goes, and it's game on!"
+   ]
+  ],
+  "second": [
+   "up",
+   [
+    "Second half, and away we go again!",
+    "They're back out there, and it is on again!"
+   ]
+  ],
+  "half": [
+   "mid",
+   [
+    "And there's the hooter! That's half time!",
+    "That'll do for the first half. Get yourself a pie!"
+   ]
+  ],
+  "full": [
+   "goal",
+   [
+    "There's the hooter! It is all over!",
+    "That's full time! What a game of footy!"
+   ]
+  ],
+  "joey": [
+   "mid",
+   [
+    "And keep your eye on young Joey tonight. This kid is something special!",
+    "Joey's out there tonight, and don't the crowd love him!"
+   ]
+  ],
+  "try": [
+   "goal",
+   [
+    "He's over! He's in! Try!",
+    "He scores! He dives over, and he scores!",
+    "Try time! You little ripper!",
+    "He crashes over! That is a try!",
+    "They can't stop him! Try! What a try!",
+    "He's got it down! Oh, you beauty!",
+    "It's a meat pie! Get in there!",
+    "Nobody will catch him! He scores!"
+   ]
+  ],
+  "tryJoey": [
+   "goal",
+   [
+    "Joey! Joey! He scores! Joey!",
+    "It's Joey! He's over! What a try!",
+    "You can't stop this kid! Joey scores again!"
+   ]
+  ],
+  "hattrick": [
+   "goal",
+   [
+    "That's three! That is a hat trick!"
+   ]
+  ],
+  "conversion": [
+   "up",
+   [
+    "It's a beauty! Straight over the black dot!",
+    "The flags go up! Two more!",
+    "He's nailed it! That never looked like missing!"
+   ]
+  ],
+  "noconversion": [
+   "mid",
+   [
+    "No! He's pulled it! It stays at four.",
+    "It's drifting, it's drifting, no good!"
+   ]
+  ],
+  "penaltygoal": [
+   "up",
+   [
+    "Straight through the sticks! Two points!",
+    "He makes no mistake! They take the two!"
+   ]
+  ],
+  "nopenaltygoal": [
+   "mid",
+   [
+    "Oh, he's missed it! He's missed it!",
+    "No good! Wide of the sticks!"
+   ]
+  ],
+  "field": [
+   "goal",
+   [
+    "Field goal! He's got it! He has got it!",
+    "It's wobbling, it's over! Field goal!"
+   ]
+  ],
+  "nofield": [
+   "mid",
+   [
+    "Field goal, no! He's skewed it!",
+    "He's shanked it! No good!"
+   ]
+  ],
+  "hit": [
+   "goal",
+   [
+    "Oh! What a hit!",
+    "Bang! He's folded him in half!",
+    "Oh, he's absolutely monstered him!",
+    "Boom! They felt that in the back row!",
+    "Oh, that is a bell ringer!"
+   ]
+  ],
+  "break": [
+   "goal",
+   [
+    "He's through! He's gone straight through!",
+    "He's into open space! Look at him go!",
+    "There's the gap! He's away!",
+    "They've left the gate open, and he's gone!",
+    "He's skipped away! Here he goes! Here he goes!"
+   ]
+  ],
+  "intercept": [
+   "goal",
+   [
+    "Intercept! He's picked it off!",
+    "It's been picked off! He's gone the other way!"
+   ]
+  ],
+  "kick4020": [
+   "goal",
+   [
+    "That's a forty twenty! Oh, what a kick!"
+   ]
+  ],
+  "kick2040": [
+   "goal",
+   [
+    "Twenty forty! What a kick! Oh, what a kick!"
+   ]
+  ],
+  "knockon": [
+   "mid",
+   [
+    "Oh, he's dropped it cold!",
+    "He's coughed it up! Knock on!",
+    "Lost it! He has lost the footy!",
+    "He's put it down! That's a costly one!"
+   ]
+  ],
+  "forward": [
+   "mid",
+   [
+    "That's gone forward! Called back!",
+    "Forward pass! They'll have to come back for that."
+   ]
+  ],
+  "heldup": [
+   "up",
+   [
+    "They've held him up! He couldn't get it down!",
+    "Is it down? No! He's held up over the line!"
+   ]
+  ],
+  "sinbin": [
+   "up",
+   [
+    "He's off! Ten in the bin!",
+    "He's sent him to the sin bin! He can cool off for ten!"
+   ]
+  ],
+  "penalty": [
+   "mid",
+   [
+    "There's the whistle! Penalty!",
+    "Penalty! The ref's had enough of that."
+   ]
+  ],
+  "offside": [
+   "mid",
+   [
+    "They're offside! That's a penalty!"
+   ]
+  ],
+  "high": [
+   "up",
+   [
+    "Oh, that's high! He's got him high!"
+   ]
+  ],
+  "sixagain": [
+   "up",
+   [
+    "Six again! Six again!",
+    "Set restart! They get another six!"
+   ]
+  ],
+  "scrum": [
+   "mid",
+   [
+    "Scrum down. In they go.",
+    "The big boys pack in for the scrum."
+   ]
+  ],
+  "last": [
+   "mid",
+   [
+    "That's the last, and they've held them out!",
+    "That's six! Turn it over!"
+   ]
+  ],
+  "fire": [
+   "up",
+   [
+    "They are on fire! Somebody call the brigade!"
+   ]
+  ],
+  "golden": [
+   "up",
+   [
+    "Golden point! Next score wins it! Hold onto your hats!"
+   ]
+  ],
+  "siren": [
+   "up",
+   [
+    "There goes the siren! This is the last play!"
+   ]
+  ],
+  "post": [
+   "up",
+   [
+    "It's hit the post! It's hit the upright!",
+    "Off the post! It's still alive!"
+   ]
+  ],
+  "step": [
+   "up",
+   [
+    "Oh, the footwork! He's left him standing!",
+    "Off the left foot! He's gone past him!",
+    "He's sold him some candy! Lovely step!",
+    "Oh, he's turned him inside out!"
+   ]
+  ],
+  "bunker": [
+   "mid",
+   [
+    "We're going up to the bunker. They'll have a good look at this one."
+   ]
+  ],
+  "bunkerTry": [
+   "goal",
+   [
+    "It's a try! The bunker says try!"
+   ]
+  ],
+  "bunkerNo": [
+   "up",
+   [
+    "No try! The bunker says no try!"
+   ]
+  ],
+  "bomb": [
+   "up",
+   [
+    "Up goes the bomb! It's a mile high!",
+    "He's sent it up into the lights!",
+    "It's a spiral bomb, and it's moving everywhere!"
+   ]
+  ],
+  "kick": [
+   "mid",
+   [
+    "Puts the boot into it, a long way downfield.",
+    "Kicks long, finds some grass.",
+    "That's a good clearing kick. Down the other end they go."
+   ]
+  ],
+  "grubber": [
+   "up",
+   [
+    "Little grubber! In behind them!",
+    "Dabs it in behind! Who's there?"
+   ]
+  ],
+  "catch": [
+   "up",
+   [
+    "Takes it on the full! Great catch!",
+    "He's climbed all over them! What a take!"
+   ]
+  ],
+  "dropout": [
+   "mid",
+   [
+    "They've trapped him in goal! It's a goal line dropout!",
+    "That's a repeat set! Goal line dropout."
+   ]
+  ],
+  "twenty": [
+   "mid",
+   [
+    "That's a twenty metre restart. Quick tap, and away they go."
+   ]
+  ],
+  "loose": [
+   "up",
+   [
+    "It's on the ground! Who's got it?",
+    "Loose ball! Get on it!"
+   ]
+  ],
+  "carry": [
+   "mid",
+   [
+    "Straight up the guts!",
+    "Carts it up, takes the tackle.",
+    "He charges onto it! Good hard carry.",
+    "Takes on the line, bends it back.",
+    "Up through the middle they go.",
+    "Another ten metres. That's handy.",
+    "He's a handful, isn't he!",
+    "Big run! He's dragging them along with him!"
+   ]
+  ],
+  "tackled": [
+   "mid",
+   [
+    "Brings him down. Good tackle.",
+    "Two men in it, and down he goes.",
+    "They wrap him up.",
+    "No way through there! They shut the gate.",
+    "Gets him around the legs. Text book.",
+    "That's a good, solid shot.",
+    "He's not going anywhere!",
+    "Driven back! They're winning the collision."
+   ]
+  ],
+  "tackle1": [
+   "mid",
+   [
+    "That's one."
+   ]
+  ],
+  "tackle2": [
+   "mid",
+   [
+    "Tackle two.",
+    "Second tackle."
+   ]
+  ],
+  "tackle3": [
+   "mid",
+   [
+    "That's the third.",
+    "Three gone."
+   ]
+  ],
+  "tackle4": [
+   "mid",
+   [
+    "Fourth tackle coming up.",
+    "Four gone. They need something here."
+   ]
+  ],
+  "tackle5": [
+   "up",
+   [
+    "Fifth and last! What have they got?",
+    "It's the last! Here comes the kick!",
+    "Last tackle! They've got to do something!"
+   ]
+  ],
+  "close": [
+   "up",
+   [
+    "They're camped on the line!",
+    "They are knocking on the door!",
+    "Five metres out! Something's got to give!"
+   ]
+  ],
+  "offload": [
+   "up",
+   [
+    "Gets the offload away! Keeps it alive!",
+    "He's got a hand free, he's got it away! Lovely!"
+   ]
+  ],
+  "miss": [
+   "up",
+   [
+    "Bounces off the tackle! He's still going!",
+    "He's gone straight through him!",
+    "He's palmed him off! Get out of my road!"
+   ]
+  ],
+  "wide": [
+   "up",
+   [
+    "They're spreading it! Here they come!",
+    "Through the hands they go! There's numbers out wide!",
+    "Out the back! Look at the shape!",
+    "Swinging it wide now! Look out!"
+   ]
+  ],
+  "dart": [
+   "up",
+   [
+    "Out of dummy half! He's gone himself!"
+   ]
+  ],
+  "goalkick": [
+   "calm",
+   [
+    "He lines it up. You could hear a pin drop.",
+    "Deep breath. In he comes."
+   ]
+  ]
+ },
+ "expert": {
+  "try": [
+   "What a try! That is as good as you will see!",
+   "They'll be showing that one for years, mate!",
+   "That's just great footy. Quick play the ball, and they took the space.",
+   "You cannot give a bloke that much room, mate. Not at this level."
+  ],
+  "hit": [
+   "Oh, I felt that one up here, mate!",
+   "That's a statement, that is. He won't want another one of those.",
+   "He never saw him coming. That's a ripping shot."
+  ],
+  "break": [
+   "They were too tight in the middle, mate. Left the door wide open.",
+   "Great line that. He hit it at full speed."
+  ],
+  "knockon": [
+   "He took his eye off the ball, mate. Had a look at the defence first.",
+   "Oh, you've got to hang on to that. That's under tens stuff."
+  ],
+  "last": [
+   "That's terrific defence. They came up together, every single time."
+  ],
+  "kick": [
+   "Good kick, and a better chase. All in one line."
+  ],
+  "carry": [
+   "That's the tough stuff, mate. You win the middle, you win the game.",
+   "He just loves the hard work, this bloke."
+  ],
+  "tackled": [
+   "Good line speed there. They got up in his face.",
+   "See the marker there? He did all the work.",
+   "That's what the coach wants. Three in the tackle, slow it down."
+  ],
+  "half": [
+   "A real arm wrestle, that. Whoever holds the ball will win this."
+  ],
+  "full": [
+   "What about that! That is why we love this game, mate."
+  ],
+  "step": [
+   "Gee, he's got some feet on him!"
+  ],
+  "joey": [
+   "I'll tell you what, mate, this Joey can play!",
+   "How good is Joey! He just wants the footy in his hands."
+  ],
+  "penalty": [
+   "Oh, that's just silly footy. You can't give away those."
+  ],
+  "close": [
+   "They have to stay square here. One mistake and it's a try."
+  ],
+  "wide": [
+   "That's lovely shape. Lead runner, ball out the back."
+  ],
+  "noconversion": [
+   "That's a tough kick from out there, mate."
+  ],
+  "bunker": [
+   "Ooh, that's tight, mate. I reckon he got it down."
+  ],
+  "goalkick": [
+   "He'll want to start that one outside the right hand post."
+  ],
+  "defence": [
+   "They're coming up hard here. That can win you the ball, or leave you a big hole."
+  ]
+ },
+ "carry": [
+  "And {} charges onto it!",
+  "Now {} takes it up.",
+  "Here's {}, up the middle.",
+  "And {} takes on the line!"
+ ],
+ "score": [
+  "It's {}! {} scores!",
+  "It's {}! He's over!",
+  "It's a try to {}!",
+  "Oh, {} is in! What a try!"
+ ],
+ "now": [
+  "It's {}.",
+  "That's {}.",
+  "Here's {}.",
+  "Now it's {}."
+ ],
+ "loud": [
+  "It's {}!",
+  "Look at {}!",
+  "Here's {}!",
+  "There goes {}!"
+ ]
+}

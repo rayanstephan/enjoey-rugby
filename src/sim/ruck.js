@@ -1,5 +1,5 @@
 // The tackle from contact to ground, the play-the-ball, and scrums.
-import { BALL_R, DT, TIMES } from './constants.js';
+import { BALL_R, DT, SIZE, TIMES } from './constants.js';
 import { clamp, dist, hyp, lerp, rnd } from './util.js';
 import { newBall } from './ball.js';
 import { dirOf, doPass, fit, other, pickReceiver, ready, rulesOf } from './kicks.js';
@@ -13,8 +13,8 @@ import { pst } from './players.js';
 // p has got hold of c. They go to ground together over the next moment.
 export function wrapUp(m, c, p, kind) {
   const sp = hyp(c.vx, c.vz), big = kind === 'hit';
-  const push = clamp((c.r.str - p.r.str * 0.5 - p.r.tac * 0.5) / 45 + sp * 0.32 + 0.7, 0.2, 3.6) * (big ? 0 : kind === 'dive' ? 0.6 : 1);
-  m.tk = { on: c.i, by: [p.i], t: 0, dur: big ? 0.28 : kind === 'dive' ? 0.42 : 0.6 + Math.max(0, push - 1) * 0.1, big, push, again: false,
+  const push = clamp((c.r.str - p.r.str * 0.5 - p.r.tac * 0.5) / 45 + sp * 0.32 + 0.7, 0.2, 3.6) * (big ? 0 : kind === 'dive' ? 0.6 : 1) + SIZE.drive[c.size ?? 0];
+  m.tk = { on: c.i, by: [p.i], t: 0, dur: big ? 0.28 : kind === 'dive' ? 0.42 : 0.6 + Math.max(0, push - 1) * 0.1 + (c.size ?? 0) * 0.12, big, push, again: false,
     ox: p.x - c.x, oz: p.z - c.z, offload: levelOf(m, c.team).offload * (0.4 + c.r.han / 130) };
   // back: taken from behind, he goes down on his front.
   const back = !big && Math.sin(c.face) * (p.x - c.x) + Math.cos(c.face) * (p.z - c.z) < -0.05;
@@ -51,6 +51,12 @@ export function runTackle(m) {
     k.tried = true;
     if (rnd(m) < k.offload && Math.abs(c.x) < m.pitch.length / 2) offload(m, c, null);
   }
+  // A big man with one tackler on him may shake him off and run on.
+  if (m.tk && k.t >= k.dur * 0.7 && k.by.length === 1 && !k.shook) { k.shook = true;
+    if (c.size && rnd(m) < SIZE.shake[c.size]) {
+      m.tk = null; c.act = null; c.guard = 0.35; lead.act = { type: 'down', t: 0, dur: 0.9, lock: true, fall: true }; lead.tackleCd = 1.4;
+      m.stats[lead.team].missed++; pst(m, lead, 'missed'); pst(m, c, 'breaks'); m.events.push({ type: 'miss', p: lead.i, on: c.i }); return;
+    } }
   if (m.tk && k.t >= k.dur) grounded(m, c, lead, k);
 }
 
@@ -150,8 +156,10 @@ export function startRuck(m, team, x, z, { pl = -1, by = -1, from = -1, off = -1
 // The computer's set play: mostly hit-ups early in the set, shifts and tricks later.
 function pickPlay(m, team) {
   const R = rnd(m);
-  if (m.set.team !== team || m.set.tackle < 2) return R < 0.62 ? 'hitup' : R < 0.8 ? 'far' : R < 0.92 ? 'near' : R < 0.97 ? 'crossover' : 'back';
-  return R < 0.3 ? 'hitup' : R < 0.55 ? 'far' : R < 0.8 ? 'near' : R < 0.9 ? 'crossover' : 'back';
+  const d = dirOf(m, team), up = m.ruck.x * d, X = m.pitch.length / 2;
+  if (m.set.team !== team || m.set.tackle < 2) return R < 0.56 ? 'hitup' : R < 0.7 ? 'dart' : R < 0.8 ? 'far' : R < 0.9 ? 'near' : R < 0.95 ? 'crossover' : 'back';
+  if (X - up < 2.2 * m.pitch.ten) return R < 0.16 ? 'hitup' : R < 0.42 ? 'block' : R < 0.6 ? 'wide' : R < 0.7 ? 'far' : R < 0.8 ? 'near' : R < 0.9 ? 'crossover' : 'back'; // close to their line: the clever ones
+  return R < 0.24 ? 'hitup' : R < 0.32 ? 'dart' : R < 0.46 ? 'far' : R < 0.6 ? 'near' : R < 0.76 ? 'block' : R < 0.86 ? 'wide' : R < 0.93 ? 'crossover' : 'back';
 }
 
 function pickDummyHalf(m, team, pl, x, z) {

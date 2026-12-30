@@ -1,4 +1,4 @@
-import { DT, HELP, PLAYS } from './constants.js';
+import { DEFENCES, DT, HELP, PLAYS } from './constants.js';
 import { clamp, dist, hyp } from './util.js';
 import { dirOf, fit, pickReceiver, ready, room } from './kicks.js';
 import { orderBall, startTackle } from './actions.js';
@@ -102,6 +102,10 @@ function spare(m, c, taken) {
 
 // A set play called by a person on the side in possession: in the ruck, in the last second before a tackle lands, or for a tap.
 // A tap has its ruck already, so it is laid out again now; otherwise the call waits in m.set.play for the next play-the-ball.
+function callDefence(m, c, kind) { // stays until another is called; the same again gives it back to the team
+  if (!kind || !['play', 'ruck', 'scrum', 'set'].includes(m.phase)) return;
+  m.dcall ??= [null, null]; const off = m.dcall[c.team] === kind; m.dcall[c.team] = off ? null : kind; m.events.push({ type: 'play', team: c.team, kind: off ? 'auto' : kind, defence: true });
+}
 function callPlay(m, c, kind) {
   if (!kind) return;
   const ruck = m.phase === 'ruck' && m.ruck?.team === c.team;
@@ -135,7 +139,7 @@ export function readController(m, c, inp) {
   if (!p || !['play', 'set', 'ruck', 'scrum'].includes(m.phase)) { c.charge = -1; c.passHold = -1; return; }
   const err = HELP[m.difficulty].err, d = dirOf(m, c.team), has = b.owner === p.i && m.phase !== 'ruck';
   const kickOrder = (kind, power) => ({ type: 'kick', kind, power, ax: aim?.x ?? 0, az: aim?.z ?? 0, err });
-  if (inp.play > 0 && was.play !== inp.play) callPlay(m, c, PLAYS[inp.play]);
+  if (inp.play > 0 && was.play !== inp.play) attackers(m) === c.team || (m.phase === 'set' && m.restart.team === c.team) ? callPlay(m, c, PLAYS[inp.play]) : callDefence(m, c, DEFENCES[inp.play]);
 
   // Kick-offs and drop-outs: aim, hold for power, let go.
   if (m.phase === 'set') {
