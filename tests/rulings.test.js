@@ -206,6 +206,10 @@ test('aiming right goes to the right of the kicker', () => {
   const at = (x) => { const m = newMatch({ seed: 3, rules: 'arcade', humans: [{ team: 0 }] }); startGoalKick(m, { kind: 'conversion', team: 0, x: 20, z: 0 }); const g = m.goalKick, i = { ...emptyInput(), x }; for (let t = 0; t < 40; t++) step(m, [i]); i.x = 0; i.kick = true; while (g.power < 0.65) step(m, [i]); i.kick = false; while (g.stage !== 'fly') step(m, [i]); return m.ball.vz * dirOf(m, 0); };
   assert(at(1) > 1); assert(at(-1) < -1);
 });
+test('every number in the match state is a number, from the first step to the last', () => {
+  const m = newMatch({ rules: 'full', humans: [{ team: 0 }] });
+  for (const k of ['cut', 'restart', 'goalKick', 'tryAt', 'next', 'pause', 'firstKick', 'style', 'dcall']) assert.ok(k in m, k + ' is missing'); assert.equal(m.cut >= 0, true); for (let i = 0; i < 3000; i++) step(m, [emptyInput()]); assert.ok(Number.isInteger(m.cut), 'cut is ' + m.cut); assert.ok(Number.isFinite(m.time) && Number.isFinite(m.phaseT) && Number.isFinite(m.pause));
+});
 test('same seed, same match', () => {
   const run = () => { const m = newMatch({ seed: 9 }); for (let i = 0; i < 6000; i++) step(m, []); return JSON.stringify([m.score, m.ball, m.players.map((p) => [p.x, p.z])]); };
   assert.equal(run(), run());

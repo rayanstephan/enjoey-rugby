@@ -300,8 +300,10 @@ export class MatchView {
     this.shake *= Math.exp(-dt * 7); if (!!k !== this.kicking) { this.kicking = !!k; jump = true; this.fly = 0; }
     if (k) return this.kickCamera(k, dt, bx, by, bz, jump, sx, sy);
     this.lens(this.fov);
-    let tx = bx + clamp(b.vx * 0.2, -3, 3), tz = bz * 0.7, near = 1, low = 0; const s = this.landing(by);
-    if (s) { tx = lerp(bx, s.x, 0.45); tz = lerp(bz, s.z, 0.45) * 0.8; } // a high kick: show who is under it
+    // The picture leads the ball a little, and for a high kick leans towards whoever is under it. Both come and go gently: no lurch as it is kicked, bounces or is caught.
+    const s = this.landing(by), G = (this.glide ??= { lead: 0, high: 0, x: 0, z: 0 }), g1 = jump ? 1 : ease(3.2, dt); if (jump) G.high = 0;
+    if (s) { const q = G.high < 0.02 ? 1 : ease(4, dt); G.x += (s.x - G.x) * q; G.z += (s.z - G.z) * q; } G.high += ((s ? 1 : 0) - G.high) * (jump ? 1 : ease(s ? 2.2 : 2.8, dt)); G.lead += (clamp(b.vx * 0.2, -3, 3) * (1 - G.high) - G.lead) * g1;
+    let tx = lerp(bx, G.x, 0.45 * G.high) + G.lead, tz = lerp(bz, G.z, 0.45 * G.high) * lerp(0.7, 0.8, G.high), near = 1, low = 0;
     if (m.phase === 'score') {
       let h = null; for (let i = m.scorers.length - 1; i >= 0 && !h; i--) if (m.scorers[i].kind === 'try') h = m.scorers[i];
       const p = h && m.players[h.by]; if (p && m.phaseT > 0.9) { tx = p.x; tz = p.z; near = m.phaseT < 2.9 ? lerp(0.23, 0.16, this.tall) : lerp(0.36, 0.24, this.tall); low = 1; } // close on the scorer, then wide enough for his team

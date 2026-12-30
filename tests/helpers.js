@@ -26,7 +26,7 @@ const LIMIT = { set: 9, play: 60, ruck: 8, scrum: 4, score: 6, bunker: 6, goalki
 export function randomPlayer(seed) {
   const r = rng(seed); let i = emptyInput(), t = 0, hold = 0, key = null;
   return (m) => {
-    if (--t <= 0) { t = 10 + r() * 50; const a = r() * Math.PI * 2, still = r() < 0.2, d = m.ends * (r() < 0.6 ? 1 : 0); i = { ...i, x: still ? 0 : Math.max(-1, Math.min(1, Math.cos(a) + d)), z: still ? 0 : Math.sin(a), sprint: r() < 0.5, play: r() < 0.2 ? 1 + Math.floor(r() * 5) : 0 }; }
+    if (--t <= 0) { t = 10 + r() * 50; const a = r() * Math.PI * 2, still = r() < 0.2, d = m.ends * (r() < 0.6 ? 1 : 0); i = { ...i, x: still ? 0 : Math.max(-1, Math.min(1, Math.cos(a) + d)), z: still ? 0 : Math.sin(a), sprint: r() < 0.5, play: r() < 0.2 ? 1 + Math.floor(r() * 8) : 0 }; }
     if (--hold <= 0) { if (key) { i = { ...i, [key]: false }; key = null; hold = r() * 40; } else { const R = r(); key = R < 0.35 ? 'pass' : R < 0.6 ? 'step' : R < 0.82 ? 'kick' : R < 0.92 ? 'bomb' : 'drop'; i = { ...i, [key]: true }; hold = key === 'step' ? 3 : key === 'pass' ? (r() < 0.5 ? 3 : 18 + r() * 30) : 4 + r() * 60; } }
     return i;
   };
