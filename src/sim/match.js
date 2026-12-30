@@ -254,9 +254,9 @@ function moveLoose(m, prev) {
   b.freeT += DT;
   if (b.kick) b.kick.t += DT;
   if (hit) {
-    // An oval ball: every bounce is a bit of a lottery.
-    const s = hyp(b.vx, b.vz), a = (rnd(m) + rnd(m) - 1) * BALL.wobble * 1.6, k = 1 + (rnd(m) - 0.5) * BALL.wobble * 1.3, x = b.vx, z = b.vz;
-    b.vx = (x * Math.cos(a) - z * Math.sin(a)) * k; b.vz = (x * Math.sin(a) + z * Math.cos(a)) * k; b.vy *= 0.72 + rnd(m) * 0.6;
+    // An oval ball: on its side it skips on, on its point the bounce is a lottery.
+    const tip = b.tip ?? 0, wild = lerp(BALL.belly.side, BALL.point.side, tip), s = hyp(b.vx, b.vz), a = (rnd(m) + rnd(m) - 1) * wild * 1.9, k = 1 + (rnd(m) - 0.5) * wild * 1.1, x = b.vx, z = b.vz;
+    b.vx = (x * Math.cos(a) - z * Math.sin(a)) * k; b.vz = (x * Math.sin(a) + z * Math.cos(a)) * k; b.vy *= 1 + (rnd(m) - 0.5) * (0.2 + 0.7 * tip); b.tum *= 0.8 + rnd(m) * 0.5;
     b.sx += (rnd(m) - 0.5) * 14; b.sz += (rnd(m) - 0.5) * 14; b.sy = (rnd(m) - 0.5) * Math.min(s, 8);
     m.predT = 0;
     if (hit > 2) m.events.push({ type: 'bounce', power: hit });

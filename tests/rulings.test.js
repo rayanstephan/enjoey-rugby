@@ -5,6 +5,7 @@ import { newMatch, lineup, playMatch } from './helpers.js';
 import { newSet, countTackle, penalty, scoreTry } from '../src/sim/rules.js';
 import { wrapUp } from '../src/sim/ruck.js';
 import { gather, looseBall, runAction, startTackle } from '../src/sim/actions.js';
+import { flyBall, newBall } from '../src/sim/ball.js';
 import { doKick, doPass, pickReceiver } from '../src/sim/kicks.js';
 import { startGoalKick } from '../src/sim/goalkick.js';
 import { newController, readController } from '../src/sim/control.js';
@@ -86,6 +87,11 @@ test('a side defends with a fullback behind, wingers on the edges and two marker
   const { m, c } = open({ rules: 'full' }); countTackle(m, c, 0, 0, { by: m.players[20].i }); placeTeams(m); const D = m.players.filter((p) => p.team === 1), line = D.filter((p) => p.duty === 'line').sort((a, b) => a.lane - b.lane);
   assert.equal(D.filter((p) => p.duty === 'marker').length, 2); assert.deepEqual(D.filter((p) => p.duty === 'back').map((p) => p.role), ['FB']); assert.equal(line.length, 10); assert.equal(line[0].role, 'WG'); assert.equal(line[9].role, 'WG');
   assert.ok(D.find((p) => p.duty === 'back').x > m.line.x + 6); assert.ok(line.filter((p) => p.lane < 0).length === 5);
+});
+test('an oval ball: springs up off its point, skids on its side, and comes to rest lying down', () => {
+  const drop = (phi) => { const b = { ...newBall(), y: 5, vx: 6, phi }; let up = 0, keep = 0; for (let i = 0; i < 900; i++) if (flyBall(b, 1 / 60) && !up) { up = b.vy; keep = b.vx; } return { up, keep, b }; }, side = drop(0), tip = drop(Math.PI / 2);
+  assert.ok(tip.up > side.up * 1.3, tip.up + ' ' + side.up); assert.ok(side.keep > tip.keep * 1.2); for (const { b } of [side, tip]) { assert.ok(Math.hypot(b.vx, b.vz) < 0.05); assert.ok(Math.abs(Math.sin(b.phi)) < 0.35); }
+  const { m, c } = open({ rules: 'full' }); m.phase = 'play'; doKick(m, c, { kind: 'punt', tx: 25, tz: 5 }); assert.equal(m.ball.spiral, true); const n = open({ rules: 'full' }); n.m.phase = 'play'; doKick(n.m, n.c, { kind: 'bomb', tx: 20, tz: 0 }); assert.equal(n.m.ball.spiral, false); assert.ok(n.m.ball.tum > 0);
 });
 test('movement: a prop is slower and turns wider than a fullback, a hard turn needs a plant, and nobody reverses at once', () => {
   const man = (role) => ({ role, r: { pac: 75, agi: 75, str: 75 }, vx: 0, vz: 0, stamina: 1, turbo: 1, plant: 0, plantCd: 0, burst: 0, lean: 0, size: 1, face: 0, act: null, was: 0 }), run = (p, dx, dz, n) => { let low = 99; for (let i = 0; i < n; i++) { movePlayer(p, dx, dz, true); low = Math.min(low, Math.hypot(p.vx, p.vz)); } return low; };

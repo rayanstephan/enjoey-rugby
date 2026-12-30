@@ -122,7 +122,7 @@ function launch(m, g, p) {
   // Power in the green goes where it was aimed: always on easy, very nearly on medium.
   const sure = g.human && !g.auto && g.power >= g.need && g.power <= g.sweet ? { easy: 0, medium: 0.12, hard: 0.5 }[m.difficulty] : 1;
   const a = g.dir + rndN(m) * err * sure, v = speedOf(g, g.power) * (1 + rndN(m) * 0.012 * skill * sure), h = Math.cos(GOAL.elev) * v;
-  Object.assign(b, { vx: Math.sin(a) * h, vy: Math.sin(GOAL.elev) * v, vz: Math.cos(a) * h, sx: Math.cos(a) * 20, sz: -Math.sin(a) * 20, sy: 0 });
+  Object.assign(b, { vx: Math.sin(a) * h, vy: Math.sin(GOAL.elev) * v, vz: Math.cos(a) * h, sx: Math.cos(a) * 20, sz: -Math.sin(a) * 20, sy: 0, spiral: false, phi: Math.PI / 2, tum: BALL.tumble.place });
   b.kick = { by: p.i, team: g.team, kind: 'place', t: 0, x: g.x, z: g.z, bounced: 0, restart: 'goal', opp: false };
   b.last = p.i; b.lastTeam = g.team; b.freeT = 0; m.predT = 0;
   g.stage = 'fly'; g.t = 0;

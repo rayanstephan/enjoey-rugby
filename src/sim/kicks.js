@@ -2,6 +2,7 @@ import { BALL_R, RULES } from './constants.js';
 import { pst } from './players.js';
 import { clamp, dist, hyp, lerp, rnd, rndN, segDist } from './util.js';
 import { solveKick } from './ball.js';
+import { BALL } from './movement.js';
 
 export const dirOf = (m, team) => (team === 0 ? 1 : -1) * m.ends; // which way a team attacks
 export const other = (t) => 1 - t;
@@ -26,7 +27,7 @@ export function room(m, p, ahead = 3.5) {
 export function release(m, p, v, spin, target = -1) {
   const b = m.ball;
   Object.assign(b, v, spin);
-  b.owner = -1; b.held = false; b.freeT = 0;
+  b.owner = -1; b.held = false; b.freeT = 0; b.spiral = false; b.phi = 0; b.tum = BALL.tumble.loose;
   b.last = p.i; b.lastTeam = p.team; b.block = p.i; b.blockT = 0.4;
   b.target = target; b.pass = null; b.kick = null; b.knock = null; b.touched = null; b.tried = [];
   p.guard = 0; p.fromKick = false;
@@ -70,8 +71,8 @@ export function doPass(m, p, { to, err = 1, offload = false, fwd = 0, cut = fals
   const b = m.ball, q = m.players[to], d = dirOf(m, p.team), P = m.pitch;
   let L = dist(b, q), T = 0.3, x = q.x, z = q.z;
   for (let i = 0; i < 3; i++) {
-    T = 0.1 + L / clamp(12 + L * 0.35, 12, 19);
-    const sp = hyp(q.vx, q.vz), run = Math.min(sp, 6.5) / (sp || 1);
+    T = 0.1 + L / clamp(BALL.pass.slow + L * BALL.pass.more, BALL.pass.slow, BALL.pass.fast);
+    const sp = hyp(q.vx, q.vz), run = (Math.min(sp, 6.5) / (sp || 1)) * BALL.pass.lead;
     x = q.x + q.vx * T * run; z = q.z + q.vz * T * run;
     if ((x - b.x) * d > -0.35 && (q.x - b.x) * d < 0.9) x = b.x - d * 0.35;   // keep it legal if he is not already in front
     L = hyp(x - b.x, z - b.z);
@@ -84,8 +85,8 @@ export function doPass(m, p, { to, err = 1, offload = false, fwd = 0, cut = fals
   x = b.x + dx * Math.cos(wob) - dz * Math.sin(wob); z = b.z + dx * Math.sin(wob) + dz * Math.cos(wob);
   const y = 1.15 + rndN(m) * 0.12 * err * skill * press, ux = (x - b.x) / (L || 1), uz = (z - b.z) / (L || 1);
   const from = { by: p.i, team: p.team, x: b.x, z: b.z, offload };
-  release(m, p, solveKick(b, { x, y, z }, T), { sx: ux * 28, sy: 0, sz: uz * 28 }, q.i);
-  b.blockT = 0.7; b.pass = from;
+  const pop = offload || L < BALL.pass.pop; release(m, p, solveKick(b, { x, y, z }, T, !pop), { sx: ux * 28, sy: 0, sz: uz * 28 }, q.i);
+  b.spiral = !pop; b.tum = pop ? 5 : 0; b.blockT = 0.7; b.pass = from;
   q.tx = x; q.tz = z;
   m.passes++;
   if (offload) { m.stats[p.team].offloads++; pst(m, p, 'offloads'); }
@@ -125,8 +126,9 @@ export function doKick(m, p, o) {
     release(m, p, { vx: ux * v, vy: 1.6 + rnd(m) * 0.8, vz: uz * v }, { sx: uz * 30, sy: 0, sz: -ux * 30 });
   } else {
     const T = kind === 'bomb' ? 2.7 + L * 0.022 : restart ? 1.5 + L * 0.034 : 0.95 + L * 0.036;
-    release(m, p, solveKick(b, { x: tx, y: BALL_R, z: tz }, T), { sx: uz * 16, sy: kind === 'bomb' ? 6 : 0, sz: -ux * 16 });
+    const spiral = kind === 'punt' && !restart; release(m, p, solveKick(b, { x: tx, y: BALL_R, z: tz }, T, spiral), { sx: uz * 16, sy: kind === 'bomb' ? 6 : 0, sz: -ux * 16 });
   }
+  b.spiral = kind === 'punt' && !restart; b.tum = restart ? BALL.tumble.restart : kind === 'grubber' ? -BALL.tumble.grubber : BALL.tumble.bomb; b.phi = Math.PI / 2; // punts are struck to spiral, a bomb or kick-off goes end over end backwards, a grubber forwards
   b.blockT = 0.9; b.kick = from;
   // Team-mates standing in front of the kicker have to leave it alone.
   for (const q of m.players) if (q.team === p.team && q !== p) q.onside = (q.x - b.x) * d < 0.8;
@@ -143,7 +145,7 @@ function dropGoal(m, p, e) {
   b.y = 0.3;
   const v = solveKick(b, { x: b.x + dx * Math.cos(wob) - dz * Math.sin(wob), y: Math.max(0.5, lift), z: b.z + dx * Math.sin(wob) + dz * Math.cos(wob) }, T);
   release(m, p, v, { sx: (dz / L) * 18, sy: 0, sz: (-dx / L) * 18 });
-  b.blockT = 0.9; b.kick = from;
+  b.tum = BALL.tumble.drop; b.phi = Math.PI / 2; b.blockT = 0.9; b.kick = from;
   for (const q of m.players) if (q.team === p.team && q !== p) q.onside = (q.x - b.x) * d < 0.8;
   m.stats[p.team].kicks++;
   m.events.push({ type: 'kick', p: p.i, kind: 'drop', power: clamp(L / 45, 0.3, 1) });

@@ -4,6 +4,7 @@ import * as T from '../../vendor/three.js';
 import { DEEP, FIST, FLAT, RELAXED, inside, seat } from './grip.js';
 
 import { BALL_RAD } from '../render/ball.js';
+import { BALL } from '../sim/movement.js';
 
 const { min, max, sin, cos, PI, acos } = Math, clamp = (v, a, b) => min(b, max(a, v)), V = (x, y, z) => new T.Vector3(x, y, z), X = V(1, 0, 0), ss = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
@@ -13,9 +14,9 @@ export const hand = (p, f, n, w = 1) => ({ p: V(...p), f: V(...f).normalize(), n
 export const FREE = { L: hand([0.3, -0.2, 0.1], [0, -1, 0.2], [-1, 0, 0], 0), R: hand([-0.3, -0.2, 0.1], [0, -1, 0.2], [1, 0, 0], 0) };
 export const both = (c, a = [0, 0.45, 0.9], open = 0) => ({ c: V(...c), a: V(...a).normalize(),
   L: hand([c[0] + 0.135 + open, c[1] - 0.075, c[2] - 0.045], [-0.3, 0.62, 0.72], [-0.92, 0.3, -0.25]), R: hand([c[0] - 0.135 - open, c[1] - 0.075, c[2] - 0.045], [0.3, 0.62, 0.72], [0.92, 0.3, -0.25]) });
-export const HOLD = both([0, 0.02, 0.33]), LOW = both([0.02, -0.1, 0.33]);
+export const HOLD = both(BALL.carry.ready), LOW = both([0.02, -0.1, 0.33]);
 // Tucked: the forearm runs along the outside of the ball and the hand closes over its front end.
-export const TUCK = { c: V(-0.245, -0.055, 0.16), a: V(0.24, 0.24, 0.94).normalize(), L: { ...FREE.L }, R: hand([-0.325, -0.112, 0.215], [0.42, 0.3, 0.86], [0.78, 0.5, -0.4]) };
+export const TUCK = { c: V(-BALL.carry.tuck[0], BALL.carry.tuck[1], BALL.carry.tuck[2]), a: V(0.24, 0.24, 0.94).normalize(), L: { ...FREE.L }, R: hand([-0.325, -0.112, 0.215], [0.42, 0.3, 0.86], [0.78, 0.5, -0.4]) };
 // How far a wrist goes, in radians: towards the palm, back, and to either side.
 const IN = 0.66, BACK = 0.8, ASIDE = 0.36;
 

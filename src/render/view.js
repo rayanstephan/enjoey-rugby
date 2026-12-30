@@ -8,6 +8,8 @@ import { makeFx, makeRain } from './fx.js';
 import { LampShadows } from './lamp-shadows.js';
 import { Film } from './film.js';
 
+import { BALL } from '../sim/movement.js';
+
 const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ease = (k, dt) => 1 - Math.exp(-dt * k);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const REST = 0.13;            // height of the ball's centre in the match state when it lies on the grass (sim BALL_R)
@@ -41,7 +43,8 @@ export class MatchView {
     });
     this.lamps = quality === 'low' ? null : new LampShadows(s, this.players.length); // the faint shadows of the other floodlights (not on slow devices)
     this.ball = makeBall(); this.tee = makeTee(); s.add(this.ball, this.tee); this.prevBall = { x: match.ball.x, y: match.ball.y, z: match.ball.z };
-    this.carrier = -2; this.slip = new T.Vector3(); // slip: what is left of the jump when the ball changes hands
+    this.carrier = -2; this.slip = new T.Vector3(); this.slipQ = new T.Quaternion(); this.had = 9; this.course = new T.Vector3(1, 0, 0); // slip: from where a man met the ball to where he carries it; course: the way it last rolled
+    { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 1, 32, 32, 31); r.addColorStop(0, 'rgba(0,0,0,1)'); r.addColorStop(0.6, 'rgba(0,0,0,.75)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); this.under = new T.Mesh(new T.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), color: '#000', transparent: true, depthWrite: false })); this.under.renderOrder = 1; s.add(this.under); }
     this.fx = makeFx(quality); s.add(this.fx.mesh); if (rain) { this.rain = makeRain(quality); s.add(this.rain.mesh); }
 
     // Markers: a ring under the player you are steering with a spinning cone above, where a high ball will land,
@@ -130,7 +133,7 @@ export class MatchView {
       const holds = own === i; let step = dt; if (g.visible || holds) v.owed = 0; else { v.owed = (v.owed ?? 0) + dt; if (!this.tape || !dt || (i + this.turnOf) % 3) continue; step = v.owed; v.owed = 0; }
       const sn = Math.sin(face), cs = Math.cos(face), speed = Math.hypot(p.vx, p.vz);
       _s.speed = speed; _s.forward = p.vx * sn + p.vz * cs; _s.side = p.vx * cs - p.vz * sn; _s.lean = p.lean ?? 0; _s.act = p.act; _s.carrying = holds; _s.stamina = p.stamina; _s.left = p.left;
-      _s.guard = active && withBall >= 0 && withBall !== p.team ? 1 : 0; _s.lookAt = wrap(Math.atan2(bx - x, bz - z) - face); _s.torso = p.torso ?? 0; _s.look = p.look ?? 0; _s.low = low(p, speed); _s.state = p.state; if (holds) _s.lookAt = 0; _s.idle = !active && !p.act && speed < 0.3;
+      _s.guard = active && withBall >= 0 && withBall !== p.team ? 1 : 0; _s.lookAt = wrap(Math.atan2(bx - x, bz - z) - face); _s.top = this.look === 'top'; _s.torso = p.torso ?? 0; _s.look = p.look ?? 0; _s.low = low(p, speed); _s.state = p.state; if (holds) _s.lookAt = 0; _s.idle = !active && !p.act && speed < 0.3;
       if (holds && !p.act && v.anim.tuck < 0.2 && Math.abs(sn) > 0.4) v.anim.arm = sn > 0 ? -1 : 1; // carry it on the camera's side
       v.anim.update(step, _s);
       if (arcade && flash) { // a streak while the turbo meter is draining (the runner and people's players only), flames for a runner whose side is on fire
@@ -212,7 +215,7 @@ export class MatchView {
     B.scale.setScalar(size);
     if (own >= 0) { const turn = this.players[own].anim.socket(_p, _d, B.lift() * size); B.aim(_d, turn, 1); B.position.copy(_p); } // in the hands, as live
     else { const q = f < 0.5 ? ba : bb; B.position.set(bx, by, bz); B.quaternion.set(q[3], q[4], q[5], q[6]); }
-    for (const mk of this.marks) mk.visible = false;
+    for (const mk of this.marks) mk.visible = false; this.under.position.set(B.position.x, 0.02, B.position.z); this.under.visible = own < 0;
     this.stadium.update(dt, this.joy, this.hit); this.fx.update(dt); this.rain?.update(dt, this.focus.x, this.focus.z + 8);
     this.show(dt, false);
   }
@@ -253,22 +256,31 @@ export class MatchView {
 
   // The ball: in somebody's hands, on a tee, spiralling from a pass, tumbling from a kick or rolling about.
   placeBall(dt, bx, by, bz, jump) {
-    const m = this.m, b = m.ball, B = this.ball, k = m.goalKick, own = this.holder(), speed = Math.hypot(b.vx, b.vy, b.vz), size = this.kicking ? 1 : 1.18; // a little large from afar, so the eye can follow it
+    const m = this.m, b = m.ball, B = this.ball, k = m.goalKick, own = this.holder(), speed = Math.hypot(b.vx, b.vy, b.vz), size = this.kicking ? 1 : 1.18 * (this.look === 'top' ? 1.12 + Math.min(by, 14) * 0.035 : 1); // a little large from afar, so the eye can follow it
     B.scale.setScalar(size); const lift = B.lift() * size, tee = own < 0 && ((m.phase === 'goalkick' && k && (k.stage === 'aim' || k.stage === 'run')) || (m.phase === 'set' && m.restart?.type === 'kickoff' && speed < 0.05));
     if (tee) { this.tee.visible = true; this.tee.position.set(bx, 0, bz); } else if (m.phase !== 'goalkick' && !(m.phase === 'play' && this.tee.visible && Math.abs(bx - this.tee.position.x) < 12)) this.tee.visible = false;
     if (own >= 0) {
-      const v = this.players[own], turn = v.anim.socket(_p, _d, lift); B.aim(_d, turn, jump || turn ? 1 : ease(20, dt));
+      _q0.copy(B.quaternion); const v = this.players[own], turn = v.anim.socket(_p, _d, lift); B.aim(_d, turn, 1); // exactly where his hands are, after he has moved
     } else if (tee) {
       const d = this.dir(k && m.phase === 'goalkick' ? k.team : m.restart?.team ?? 0); _p.set(bx, TEE_H + BALL_LEN * size, bz); B.aim(_d.set(-d * 0.16, 1, 0).normalize(), 0.8, jump ? 1 : ease(14, dt)); // leaning back to the kicker
     } else {
       const air = by > REST + 0.12 || b.vy > 0.3, kick = b.kick || m.phase === 'goalkick';
       if (dt > 0 && speed < 0.05 && Math.abs(b.sx) + Math.abs(b.sz) > 1) B.spin(b.sx, 0, b.sz, dt); // heeled back in a ruck or scrum
-      else if (dt > 0) B.fly(b.pass && air ? 'spiral' : kick && air && b.kick?.kind !== 'grubber' ? 'tumble' : 'roll', b.vx, b.vy, b.vz, dt, b.kick?.kind === 'bomb' ? 9 : 12);
+      else if (dt > 0 && b.spiral && air) B.fly('spiral', b.vx, b.vy, b.vz, dt);
+      else if (dt > 0) { const f = Math.hypot(b.vx, b.vz); if (f > 0.15) this.course.set(b.vx / f, 0, b.vz / f); const ph = b.phi ?? 0; B.aim(_d.copy(this.course).multiplyScalar(Math.cos(ph)).setY(Math.sin(ph)), 0, jump ? 1 : ease(26, dt)); } // end over end, as the match turns it
       if (kick && air && by > 1.5 && dt > 0) this.fx.trail(bx, by, bz);
-      _p.set(bx, by + (lift - REST) * clamp(1 - (by - REST) / 0.5, 0, 1), bz); // sit on the grass however it is turned
+      _p.set(bx, by + (B.lift() * size - REST) * clamp(1 - (by - REST) / 0.5, 0, 1), bz); // sit on the grass however it is turned
     }
-    if (this.carrier !== own) { this.slip.subVectors(B.position, _p); if (jump || this.carrier === -2 || this.slip.length() > 2.2) this.slip.set(0, 0, 0); this.carrier = own; }
-    this.slip.multiplyScalar(Math.exp(-dt * 15)); B.position.copy(_p).add(this.slip);
+    // Changing hands. Taken: from where he met it to where he carries it, in his own frame, so it moves with him; after that it is locked to his grip.
+    // Let go: the last of the way out of his hands on to its flight.
+    if (this.carrier !== own) {
+      const far = B.position.distanceTo(_p); this.had = 0; if (jump || this.carrier === -2 || far > 2.2) this.had = 9; this.slip.subVectors(B.position, _p); this.slipQ.copy(own >= 0 ? _q0 : B.quaternion); this.carrier = own;
+      if (own >= 0) { const g = this.players[own].mesh.group; g.updateWorldMatrix(true, false); this.slip.transformDirection(_M.copy(g.matrixWorld).invert()).multiplyScalar(far); }
+    }
+    this.had += dt; const T1 = own >= 0 ? BALL.catch : 0.1, u = clamp(this.had / T1, 0, 1), e = 1 - u * u * (3 - 2 * u); B.position.copy(_p);
+    if (e > 0) { _c2.copy(this.slip).multiplyScalar(e); if (own >= 0) { const l = _c2.length(); if (l > 1e-5) _c2.transformDirection(this.players[own].mesh.group.matrixWorld).multiplyScalar(l); B.quaternion.slerp(this.slipQ, e); } B.position.add(_c2); }
+    // The patch right under it: small and dark on the grass, wider and fainter the higher it is. That is how to judge a kick or a bounce, in every view.
+    const hi = Math.max(0, B.position.y - lift), S = BALL.shadow; this.under.visible = own < 0 || hi > 1.6; this.under.position.set(B.position.x, 0.02, B.position.z); this.under.scale.setScalar(S.size + S.grow * Math.min(hi, S.gone)); this.under.material.opacity = own >= 0 ? 0.25 : S.dark * Math.max(0.12, 1 - hi / S.gone);
   }
 
   // Where a high kick will come down, or null.
@@ -362,4 +374,4 @@ export class MatchView {
 
   dispose() { this.players.forEach((p) => p.mesh.dispose()); this.ball.dispose(); this.fx.dispose(); this.rain?.dispose(); this.lamps?.dispose(); this.film?.dispose(); this.stadium.dispose(); this.env.dispose(); this.sun.shadow.dispose?.(); this.scene.clear(); }
 }
-const _p = new T.Vector3(), _d = new T.Vector3(), _M = new T.Matrix4(), _s = {}, _aim = { ux: 1, uz: 0, x: 0, z: 0, d: 0 }, _ra = {};
+const _q0 = new T.Quaternion(), _p = new T.Vector3(), _d = new T.Vector3(), _M = new T.Matrix4(), _s = {}, _aim = { ux: 1, uz: 0, x: 0, z: 0, d: 0 }, _ra = {};

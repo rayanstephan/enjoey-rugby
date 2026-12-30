@@ -5,15 +5,8 @@ export const BALL_R = 0.13;
 export const GRAVITY = 9.81;
 
 // Feel of the ball. Tune here, not in the code that uses it.
-export const BALL = {
-  drag: 0.0095,        // quadratic air drag, 1/m
-  rollDecel: 3.4,      // grass slowing a rolling ball, m/s^2 (an oval ball does not roll far)
-  bounce: 0.5,         // share of vertical speed kept on a bounce
-  bounceGrip: 0.74,    // share of forward speed kept on a bounce
-  wobble: 0.34,        // how much an oval ball can shoot off line when it bounces
-  spinDecay: 0.4,      // per second
-  wind: 0.24,          // sideways push on a kicked ball, m/s^2 for each m/s of wind
-};
+// How the ball flies, bounces and is carried: BALL in movement.js, the one tuning file.
+export { BALL } from './movement.js';
 
 // Feel of the players.
 export const RUN = { carry: 0.96, free: 0.99 }; // speed with the ball compared with without, and once he is through the line. Everything else about running: movement.js
@@ -70,7 +63,7 @@ export const DIFFICULTY = {
 // Computer teammates of a human play at this level.
 // They defend well by themselves, best of all on easy, so somebody who only likes running with the ball gets a game.
 const mate = { ...DIFFICULTY.medium, speed: 1, err: 0.85, tackle: 7, win: 0.02, lead: 0.8, react: 0.2, up: 3.4, rush: 4, big: 0.02 };
-export const TEAMMATE = { easy: { ...mate, win: 0.07, tackle: 6.5 }, medium: { ...mate, win: 0.05 }, hard: mate };
+export const TEAMMATE = { easy: { ...mate, win: 0.07, tackle: 6.5 }, medium: { ...mate, win: 0.08 }, hard: mate };
 // Help for the person playing: added to their tackles, taken off tackles on them, their error multiplier,
 // and how readily their man takes hold of a runner by himself, per second.
 // wait: seconds after the ruck before somebody who was offside may join in.

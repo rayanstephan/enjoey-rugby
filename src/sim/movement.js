@@ -39,6 +39,23 @@ export const MOVE = {
   lines: { curve: 1.7, hold: 0.5, gap: 3.2 }, // curve: metres an over or under line bends; hold: pace of a man who has got level with the ball; gap: least room between two support runners
 };
 
+// HOW THE BALL MOVES. An oval ball: it matters which way up it lands.
+export const BALL = {
+  drag: 0.0095, spiralDrag: 0.0072, // air resistance, 1/m: tumbling, and cutting through the air on a spiral. Higher: shorter, steeper kicks
+  wind: 0.24,          // sideways push on a kick, m/s^2 for each m/s of wind
+  belly: { up: 0.4, keep: 0.8, side: 0.06 },  // landing flat on its side: how much height and forward speed it keeps, how far it shoots off line. Low and straight
+  point: { up: 0.62, keep: 0.6, side: 0.5 },  // landing on its point: springs up, loses pace, and goes anywhere
+  rollDecel: 3.4,      // grass slowing a rolling ball, m/s^2. Higher: stops sooner
+  wobble: 1.5,         // sideways weave of a slow rolling ball, m/s^2
+  spinDecay: 0.4,      // per second
+  tumble: { bomb: 9, grubber: 15, drop: 12, place: 12, restart: 11, loose: 8 }, // end over end, radians a second
+  pass: { slow: 12, more: 0.5, fast: 24, lead: 1, pop: 4.6 }, // speed: slow + more x distance, up to fast (m/s); lead: how far ahead of a running man (1 = where he will be); pop: shorter than this it turns over gently instead of spiralling
+  catch: 0.15,         // seconds from first touch to settled in his hands. Longer: softer hands
+  // Where it is carried, metres on the chest of a 1.8 m man: [to his left, up, ahead]. A ball too close to or far from the jersey: change the last number.
+  carry: { ready: [0, 0.02, 0.33], tuck: [0.245, -0.055, 0.16], brace: [0.02, -0.06, 0.275], topOut: 0.05 }, // both hands in front; one arm (the side is mirrored); hugged in contact; topOut: a little further out in the top view, to stand clear of the shirt
+  shadow: { size: 0.2, grow: 0.05, dark: 0.6, gone: 16 }, // the patch right under it: radius on the grass, metres wider for each metre up, how dark, and the height at which it has faded out
+};
+
 const KIND = {}; for (const k in MOVE.kinds) for (const r of MOVE.kinds[k].roles) KIND[r] = { name: k, ...MOVE.kinds[k] };
 export const kindOf = (p) => KIND[p.role] ?? KIND.SR;
 export const massOf = (p) => kindOf(p).mass * (0.9 + (p.r.str - 60) / 300) * Math.max(0.5, p.size ?? 1) ** 1.5;

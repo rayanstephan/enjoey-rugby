@@ -10,6 +10,7 @@ import { Animator as Rugby } from '../render/anim.js';
 import { BONES } from '../render/body.js';
 import { Arms, HOLD, TUCK, hand, both } from './arms.js';
 import { FIST, RELAXED } from './grip.js';
+import { BALL } from '../sim/movement.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ss = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
@@ -23,7 +24,7 @@ const SHARE = { pass: [0, 1], tackle: [1, 1], hit: [1, 1], dive: [1, 1], tackled
 const CLIPS = { flex: { clip: 'roar' }, slide: { clip: 'knees', from: 1.05, origin: [1.72, 4.95], travel: 0.5 }, leap: { clip: 'fly', travel: 0.5 } };
 // Going to ground and getting up are recordings too. slow: seconds he fights to stay up first; rate: how much faster than recorded.
 const FALLS = { slip: { rate: 1.55, down: 'back' }, sitback: { rate: 1.5, down: 'back' }, flat: { rate: 1.35, down: 'face' } };
-const CUP = 8.5; // the curl of a hand with the ball lying in it
+const BRACE = V(...BALL.carry.brace), CROSS = V(0.92, 0.3, 0.25).normalize(), CUP = 8.5; // the curl of a hand with the ball lying in it
 const XA = new T.Vector3(1, 0, 0), YA = new T.Vector3(0, 1, 0), ZA = new T.Vector3(0, 0, 1);
 const share = (a) => !a || (a.type === 'celebrate' && CLIPS[a.style]) ? [0, 0] : a.clip ? [0, 0] : a.type === 'celebrate' && (a.style ?? 'plane') === 'plane' ? [0, a.t < 2.2 ? 0.85 : 1] : a.type === 'catch' ? (a.high ? [1, 1] : [0, 1]) : a.type === 'step' ? (a.kind === 'fend' || a.kind === 'dummy' ? [0, 1] : [1, 1]) : SHARE[a.type] ?? [0, 0];
 
@@ -156,6 +157,8 @@ export class Player extends Arms {
     if (!a && this.sway) { c.z += this.sway * 0.05; c.x += this.sway * 0.025; c.y += Math.abs(this.sway) * 0.03 - 0.01; } // the ball rides with his stride
     if (kick) c.lerp(this.t1.set(s.left ? 0.07 : -0.07, -0.06, 0.42), ss(0, 0.12, a.t));
     c.lerp(k.c, t); axis.lerp(k.a, t).normalize();
+    // Contact: ball and forearms pulled in across his chest. Seen from above it is carried a little further out, clear of the shirt.
+    const near0 = a?.type === 'tackled' || s.state === 'BallCarryBrace' ? 1 : 0; this.brace = (this.brace ?? 0) + (near0 - (this.brace ?? 0)) * (1 - Math.exp(-dt * 16)); if (this.brace > 0.01 && !kick) { c.lerp(BRACE, this.brace); axis.lerp(CROSS, this.brace).normalize(); } if (s.top && !a) { c.x += Math.sign(c.x) * BALL.carry.topOut * t; c.z += BALL.carry.topOut; }
     const give = 1 - ss(0, 0.26, this.clock - this.took); if (give > 0 && this.met) c.lerp(this.met, give); // it is taken where the hands met it, then drawn in
     const pos = this.place(c, this.pos), dir = this.way(axis, this.dir);
     const free = Math.max(H.toFoot, H.toFloor); if (H.toFoot > 0) pos.lerp(this.m.bones['foot' + (s.left ? 'L' : 'R')].localToWorld(this.t1.set(0, 0.07, 0.17)), H.toFoot);
@@ -170,7 +173,8 @@ export class Player extends Arms {
     if (this.giant) { const S = tucked; this.fingers(dt, S, this.reach(S, this.under(S, at, 1.18, this.hold[S]), this.hold[S], 0, w) * 0 + CUP, 0.75 * w, 20); this.held[S] = w; return; }
     for (const S of ['L', 'R']) {
       const x = S === 'L' ? 1 : -1, h = this.hold[S]; h.p.set(at.x + x * 0.135 * GRIP, at.y - 0.075, at.z - 0.045); h.f.set(-0.3 * x, 0.62, 0.72); h.n.set(-0.92 * x, 0.3, -0.25);
-      let on = 0; if (S === tucked) { this.fingers(dt, S, this.reach(S, h, k.h, t, w, hug, near), w, 20); on = w; } else if (t < 0.98) { on = w * (1 - t); this.fingers(dt, S, this.reach(S, h, h, 0, on, hug, near), on, 20); }
+      if (this.brace > 0.01) { const e = this.brace; h.p.lerp(this.t2.set(at.x + x * 0.125, at.y - 0.02 + x * 0.045, at.z + 0.1), e); h.f.lerp(this.t2.set(-0.95 * x, 0.1, 0.12), e).normalize(); h.n.lerp(this.t2.set(-0.15 * x, 0.05, -0.98), e).normalize(); } // both arms wrapped over it from in front
+      let on = 0; if (S === tucked) { this.fingers(dt, S, this.reach(S, h, k.h, t * (1 - this.brace), w, hug, near), w, 20); on = w; } else if (t * (1 - this.brace) < 0.98) { on = w * (1 - t * (1 - this.brace)); this.fingers(dt, S, this.reach(S, h, h, 0, on, hug, near), on, 20); }
       this.held[S] = on;
     }
   }
