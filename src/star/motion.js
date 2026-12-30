@@ -202,7 +202,7 @@ export class Feet {
       const G = keep[S] ? [...keep[S].E] : [...E]; if (keep[S]) W.set(keep[S].F, 8); if (k !== 1) { const a = (G[0] - h[0]) * dx + (G[2] - h[2]) * dz; G[0] += a * (k - 1) * dx; G[2] += a * (k - 1) * dz; }
       const ball = turn([0, 0, 0], W, 8, 0, -d.ankle, 0.11), bx = G[0] + ball[0], bz = G[2] + ball[2], wx = this.x + bx * cs + bz * sn, wz = this.z + bz * cs - bx * sn;
       let up = 0; if (m.step < 1) { m.step = min(1, m.step + dt / 0.3); const e = 1 - ss(0, 1, m.step); m.off = [m.from[0] * e, m.from[1] * e]; m.on = false; up = 0.07 * sin(PI * m.step); }
-      else if (down & bit) { if (!m.on) { m.on = true; m.at = [wx + m.off[0], wz + m.off[1]]; } let ox = m.at[0] - wx, oz = m.at[1] - wz; const far = hypot(ox, oz), lim = 0.16; if (far > lim) { ox *= lim / far; oz *= lim / far; m.at = [wx + ox, wz + oz]; } m.off = [ox, oz]; } else { m.on = false; const e = exp(-dt * 13); m.off[0] *= e; m.off[1] *= e; }
+      else if (down & bit) { if (!m.on) { m.on = true; m.at = [wx + m.off[0], wz + m.off[1]]; } let ox = m.at[0] - wx, oz = m.at[1] - wz; const far = hypot(ox, oz), lim = 0.26; if (far > lim) { ox *= lim / far; oz *= lim / far; m.at = [wx + ox, wz + oz]; } m.off = [ox, oz]; } else { m.on = false; const e = exp(-dt * 13); m.off[0] *= e; m.off[1] *= e; }
       G[0] += m.off[0] * cs - m.off[1] * sn; G[2] += m.off[0] * sn + m.off[1] * cs;
       const toe = turn(p, W, 8, 0, -d.ankle, 0.15)[1], heel = turn(p, W, 8, 0, -d.ankle, -0.06)[1], floor = -min(toe, heel); if (G[1] < floor) G[1] = floor; else if (down & bit) G[1] += (floor - G[1]) * 0.6; G[1] += up;
       if (hypot(G[0] - E[0], G[1] - E[1], G[2] - E[2]) < 0.0015) continue;

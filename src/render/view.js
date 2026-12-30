@@ -15,6 +15,8 @@ export const AIM_ANGLE = 0.24; // radians off the middle of the posts at goalKic
 const REC = 360, ACT_KEYS = ['type', 't', 'dur', 'kind', 'side', 'hit', 'power', 'fall', 'high', 'big', 'style', 'made', 'ptb', 'lock', 'on', 'back', 'second']; // replay: 6 s at 60 steps a second
 const copyAct = (a, d) => { for (const k of ACT_KEYS) d[k] = a[k]; return d; };
 
+// How far his knees give, 0 to 1: braking or planting for a cut, shuffling square to the play, about to hit or be hit.
+const low = (p, speed) => (p.plant > 0 || ((p.act?.type === 'tackled' || ((p.act?.type === 'tackle' || p.act?.type === 'hit') && p.act.made)) && p.act.t < 0.5) ? 1 : p.state === 'ShuffleBackpedal' ? 0.5 : p.state === 'TackleShoot' ? 0.75 : p.state === 'RetreatTenMetres' ? 0.25 : p.guard > 0 ? 0.45 : speed < (p.was ?? 0) - 0.12 && speed > 2 ? 0.6 : 0);
 const _c1 = new T.Vector3(), _c2 = new T.Vector3(), _L = { at: new T.Vector3(), n: new T.Vector3() }, _R = { at: new T.Vector3(), n: new T.Vector3() };
 export class MatchView {
   constructor(renderer, { match, lineups, kits, teams, quality, real = null }) {
@@ -57,7 +59,7 @@ export class MatchView {
     this.focus = new T.Vector3(); this.cut = -1; this.joy = 0.15; this.shake = 0; this.zoom = 1; this.tilt = 0; this.kicking = false; this.near = 1; this.hit = null; this.party = 0;
     this.frustum = new T.Frustum(); this.sphere = new T.Sphere(new T.Vector3(), 2.4);
     // Replay: the last REC simulation steps as drawn, written in place by record(); markers hidden while it runs.
-    const NP = match.players.length; this.rc = { i: 0, n: 0 }; this.frames = Array.from({ length: REC }, () => ({ v: new Float64Array(NP * 12), b: new Float64Array(7), ph: '', own: -1, act: new Array(NP).fill(null), buf: Array.from({ length: NP }, () => ({})) }));
+    const NP = match.players.length; this.rc = { i: 0, n: 0 }; this.frames = Array.from({ length: REC }, () => ({ v: new Float64Array(NP * 15), b: new Float64Array(7), ph: '', own: -1, act: new Array(NP).fill(null), buf: Array.from({ length: NP }, () => ({})) }));
     this.replaying = false; this.rp = null; this.snap = false; this.marks = [...this.rings, this.tri, this.drop, this.dot, this.line, this.arrow, this.mark];
   }
 
@@ -128,7 +130,7 @@ export class MatchView {
       const holds = own === i; let step = dt; if (g.visible || holds) v.owed = 0; else { v.owed = (v.owed ?? 0) + dt; if (!this.tape || !dt || (i + this.turnOf) % 3) continue; step = v.owed; v.owed = 0; }
       const sn = Math.sin(face), cs = Math.cos(face), speed = Math.hypot(p.vx, p.vz);
       _s.speed = speed; _s.forward = p.vx * sn + p.vz * cs; _s.side = p.vx * cs - p.vz * sn; _s.lean = p.lean ?? 0; _s.act = p.act; _s.carrying = holds; _s.stamina = p.stamina; _s.left = p.left;
-      _s.guard = active && withBall >= 0 && withBall !== p.team ? 1 : 0; _s.lookAt = wrap(Math.atan2(bx - x, bz - z) - face); if (holds) _s.lookAt = 0; _s.idle = !active && !p.act && speed < 0.3;
+      _s.guard = active && withBall >= 0 && withBall !== p.team ? 1 : 0; _s.lookAt = wrap(Math.atan2(bx - x, bz - z) - face); _s.torso = p.torso ?? 0; _s.look = p.look ?? 0; _s.low = low(p, speed); _s.state = p.state; if (holds) _s.lookAt = 0; _s.idle = !active && !p.act && speed < 0.3;
       if (holds && !p.act && v.anim.tuck < 0.2 && Math.abs(sn) > 0.4) v.anim.arm = sn > 0 ? -1 : 1; // carry it on the camera's side
       v.anim.update(step, _s);
       if (arcade && flash) { // a streak while the turbo meter is draining (the runner and people's players only), flames for a runner whose side is on fire
@@ -166,9 +168,9 @@ export class MatchView {
   record() {
     const m = this.m, rc = this.rc, F = this.frames[rc.i], M = m.players, b = m.ball, B = this.ball, v = F.v, own = this.holder(), live = m.phase === 'play' || m.phase === 'ruck', wb = b.owner >= 0 ? M[b.owner].team : -1;
     for (let i = 0; i < M.length; i++) {
-      const p = M[i], o = i * 12, sn = Math.sin(p.face), cs = Math.cos(p.face);
+      const p = M[i], o = i * 15, sn = Math.sin(p.face), cs = Math.cos(p.face);
       v[o] = p.x; v[o + 1] = p.z; v[o + 2] = p.face; v[o + 3] = Math.hypot(p.vx, p.vz); v[o + 4] = p.vx * sn + p.vz * cs; v[o + 5] = p.vx * cs - p.vz * sn;
-      v[o + 6] = p.lean ?? 0; v[o + 7] = p.stamina; v[o + 8] = own === i ? 1 : 0; v[o + 9] = p.bin > 0 ? 1 : 0; v[o + 10] = p.left ? 1 : 0; v[o + 11] = live && wb >= 0 && wb !== p.team ? 1 : 0;
+      v[o + 6] = p.lean ?? 0; v[o + 7] = p.stamina; v[o + 8] = own === i ? 1 : 0; v[o + 9] = p.bin > 0 ? 1 : 0; v[o + 10] = p.left ? 1 : 0; v[o + 12] = p.torso ?? 0; v[o + 13] = p.look ?? 0; v[o + 14] = low(p, v[o + 3]); v[o + 11] = live && wb >= 0 && wb !== p.team ? 1 : 0;
       F.act[i] = p.act ? copyAct(p.act, F.buf[i]) : null;
     }
     const q = F.b; q[0] = B.position.x; q[1] = B.position.y; q[2] = B.position.z; q[3] = B.quaternion.x; q[4] = B.quaternion.y; q[5] = B.quaternion.z; q[6] = B.quaternion.w;
@@ -192,7 +194,7 @@ export class MatchView {
     this.cam.position.set(this.focus.x, d * Math.sin(up) + 0.8, this.focus.z + d * Math.cos(up)); this.cam.lookAt(this.focus.x, 0.9 + by * 0.4, this.focus.z); this.light(this.focus.x, this.focus.z - 6);
     this.cam.updateMatrixWorld(); this.frustum.setFromProjectionMatrix(_M.multiplyMatrices(this.cam.projectionMatrix, this.cam.matrixWorldInverse));
     for (let i = 0; i < NP; i++) {
-      const v = this.players[i], g = v.mesh.group, o = i * 12;
+      const v = this.players[i], g = v.mesh.group, o = i * 15;
       const x = lerp(va[o], vb[o], f), z = lerp(va[o + 1], vb[o + 1], f), face = va[o + 2] + wrap(vb[o + 2] - va[o + 2]) * f, sn = Math.sin(face);
       g.position.set(x, 0, z); g.rotation.y = face;
       this.sphere.center.set(x, 1, z); g.visible = !va[o + 9] && this.frustum.intersectsSphere(this.sphere);
@@ -202,7 +204,7 @@ export class MatchView {
       const speed = lerp(va[o + 3], vb[o + 3], f);
       if (holds && !act && v.anim.tuck < 0.2 && Math.abs(sn) > 0.4) v.anim.arm = sn > 0 ? -1 : 1;
       _s.speed = speed; _s.forward = lerp(va[o + 4], vb[o + 4], f); _s.side = lerp(va[o + 5], vb[o + 5], f); _s.lean = lerp(va[o + 6], vb[o + 6], f); _s.act = act; _s.carrying = holds;
-      _s.stamina = va[o + 7]; _s.left = !!va[o + 10]; _s.guard = va[o + 11]; _s.lookAt = holds ? 0 : wrap(Math.atan2(bx - x, bz - z) - face); _s.idle = !active && !act && speed < 0.3;
+      _s.torso = va[o + 12]; _s.look = va[o + 13]; _s.low = va[o + 14]; _s.stamina = va[o + 7]; _s.left = !!va[o + 10]; _s.guard = va[o + 11]; _s.lookAt = holds ? 0 : wrap(Math.atan2(bx - x, bz - z) - face); _s.idle = !active && !act && speed < 0.3;
       v.anim.update(dt * R.speed, _s); // the poses run at the replay's speed
     }
     this.contact(dt * R.speed, (i) => A.act[i]);

@@ -16,16 +16,7 @@ export const BALL = {
 };
 
 // Feel of the players.
-export const RUN = {
-  jog: 5.1,            // m/s at pace 75
-  sprint: 8.1,         // m/s at pace 75
-  turbo: 1.4,          // arcade: sprint compared with a tired sprint (jog x 1.18)
-  accel: 9.5,          // m/s^2 from standing; fades to near zero at top speed
-  brake: 13,           // m/s^2
-  turnGrip: 12.5,      // sideways m/s^2 available when changing direction
-  carry: 0.96,         // speed with the ball compared with without
-  free: 0.99,          // and once he is through the line
-};
+export const RUN = { carry: 0.96, free: 0.99 }; // speed with the ball compared with without, and once he is through the line. Everything else about running: movement.js
 
 export const FORMATS = {
   7: { n: 7, length: 60, width: 40, inGoal: 6, postW: 5.5, barH: 3, postH: 13, ten: 6 },

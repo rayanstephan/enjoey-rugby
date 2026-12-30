@@ -24,7 +24,7 @@ const CLIPS = { flex: { clip: 'roar' }, slide: { clip: 'knees', from: 1.05, orig
 // Going to ground and getting up are recordings too. slow: seconds he fights to stay up first; rate: how much faster than recorded.
 const FALLS = { slip: { rate: 1.55, down: 'back' }, sitback: { rate: 1.5, down: 'back' }, flat: { rate: 1.35, down: 'face' } };
 const CUP = 8.5; // the curl of a hand with the ball lying in it
-const XA = new T.Vector3(1, 0, 0), YA = new T.Vector3(0, 1, 0);
+const XA = new T.Vector3(1, 0, 0), YA = new T.Vector3(0, 1, 0), ZA = new T.Vector3(0, 0, 1);
 const share = (a) => !a || (a.type === 'celebrate' && CLIPS[a.style]) ? [0, 0] : a.clip ? [0, 0] : a.type === 'celebrate' && (a.style ?? 'plane') === 'plane' ? [0, a.t < 2.2 ? 0.85 : 1] : a.type === 'catch' ? (a.high ? [1, 1] : [0, 1]) : a.type === 'step' ? (a.kind === 'fend' || a.kind === 'dummy' ? [0, 1] : [1, 1]) : SHARE[a.type] ?? [0, 0];
 
 function skeleton(scale) { // the bones render/anim.js works on, without a body
@@ -70,7 +70,7 @@ export class Player extends Arms {
     const [wl, wt] = real ? [0, 0] : (type === 'tackle' || type === 'tackled' || type === 'hit') && !a.second ? [type === 'hit' ? 0.5 : 0.15, type === 'tackled' ? 0.6 : 1] : share(a);
     D.group.position.copy(g.position); D.group.rotation.y = g.rotation.y; H.update(dt, s);
     // The recorded half. A kick from the hand or the tee is a recorded kick that meets the ball at the moment the match says.
-    const r = Object.assign(this.s2, s); r.holding = false; r.act = null; r.ready = s.guard && !s.carrying ? 2 : 0; r.lookAt = wt || s.carrying ? null : s.lookAt; r.idle = !!s.idle;
+    const r = Object.assign(this.s2, s); r.holding = false; r.act = null; r.ready = s.guard && !s.carrying ? 2 : 0; r.lookAt = null; r.idle = !!s.idle;
     if (type === 'kick' || type === 'place') { const hit = a.hit ?? (type === 'place' ? 0.9 : 0.3); if (a.t > hit - 0.55) { const late = Math.max(0, hit - 0.55), k = this.kick; k.type = a.kind === 'grubber' ? 'pass' : 'shot'; k.t = a.t - late; k.hit = hit - late; k.dur = Math.max((a.dur || 0.6) - late, k.hit + 0.3); k.power = a.power ?? 0.7; r.act = k; } }
     if (type === 'celebrate' && CLIPS[a.style]) { const k = this.kick; const c = CLIPS[a.style]; r.act = Object.assign(this.party ??= {}, { type: 'celebrate', t: a.t + (c.from ?? 0), dur: a.dur, origin: undefined, travel: 1 }, c); } else if (real) r.act = real; else if (a?.clip) r.act = a;
     this.real.update(dt, r);
@@ -80,13 +80,27 @@ export class Player extends Arms {
     const L = this.legs, U = Math.max(this.top, L);
     if (L) { for (const j of LOW) B[j].quaternion.slerp(D.bones[j].quaternion, L); const h = B.hips.position, d = D.bones.hips.position; h.x += (d.x - h.x) * L; h.y += (d.y * this.hip - h.y) * L; h.z += (d.z - h.z) * L; }
     if (U) { for (const j of TOP) B[j].quaternion.slerp(D.bones[j].quaternion, U); for (const j of CLAV) B[j].quaternion.slerp(NONE, U * 0.7); }
-    this.drive(dt, s, real ? 0 : 1 - L, U); g.updateMatrixWorld(true); this.rest(dt, s, a || real);
+    if (type === 'tackled' || a?.made) this.shock(a, type === 'tackled'); this.point(dt, s, real || type === 'ground' ? 0 : 1 - U); this.drive(dt, s, real ? 0 : 1 - L, U); g.updateMatrixWorld(true); this.rest(dt, s, a || real);
     if (L > 0.05) this.floor(L);
     this.busy = !!a && type !== 'catch'; this.held = { L: 0, R: 0 }; this.ball(dt, s, U);
     { const fast = ss(2.5, 6, s.speed); for (const S of ['L', 'R']) if (this.held[S] < 0.05 && !(this.out > 0.05)) { this.keep = null; const open = type === 'step' && a.kind === 'fend' || type === 'tackle' || type === 'hit' || type === 'dive' || type === 'getup'; this.fingers(dt, S, open ? 5 : RELAXED + (FIST - RELAXED) * fast, open ? 0.6 : 0, 10); if (!a && U < 0.3) this.clear(S); this.limit(S); } }
     if (real && this.lies === 'face' && a.made && this.over) { B.hips.position.y += 0.13 * this.over; g.updateMatrixWorld(true); } // he lies across the man, not through him
   }
 
+  // The moment of contact: the runner folds over the shoulder that hits him (a big one knocks him back, one from behind throws his chest out),
+  // his head snaps after it; the tackler's back stays straight, eyes up, his head to the side of the man.
+  shock(a, hit) {
+    const B = this.m.bones, t = a.t - (hit ? 0 : 0), k = ss(0.0, 0.07, t) * (1 - ss(0.16, 0.55, t)), X = (b, ax, v) => b.quaternion.multiply(this.q[6].setFromAxisAngle(ax, v)); if (k < 0.01) return;
+    if (hit) { const f = a.big ? -0.42 : a.back ? -0.26 : 0.36; X(B.spine, XA, f * k); X(B.chest, XA, f * 0.5 * k); X(B.spine, YA, (a.side || 1) * 0.3 * k); X(B.head, XA, (a.big ? 0.4 : -0.25) * k); }
+    else { const sd = this.seed > 0.5 ? 1 : -1; X(B.neck, ZA, 0.3 * sd * k); X(B.head, XA, -0.2 * k); X(B.chest, YA, -0.28 * sd * k); }
+  }
+  // Hips run one way, chest and eyes another: a defender backing away square to the ball, a runner watching the pass come. The chest takes it
+  // over the lower and upper back, the head the rest. Standing still, he breathes and shifts his weight.
+  point(dt, s, k) {
+    const B = this.m.bones, e = 1 - Math.exp(-dt * 10); this.chestAt = (this.chestAt ?? 0) + ((s.torso ?? 0) * k - (this.chestAt ?? 0)) * e; this.headAt = (this.headAt ?? 0) + ((s.look ?? 0) * k - (this.headAt ?? 0)) * e; const t = this.chestAt, h = this.headAt, Y = (b, a) => b.quaternion.multiply(this.q[6].setFromAxisAngle(YA, a));
+    if (Math.abs(t) > 0.01) { Y(B.spine, t * 0.45); Y(B.chest, t * 0.5); } if (Math.abs(h) > 0.01) { Y(B.neck, h * 0.38); Y(B.head, h * 0.5); }
+    const still = (1 - ss(0.3, 1.2, s.speed)) * k, c = (this.sigh = (this.sigh ?? this.seed * 9) + dt * (1.5 + 2.2 * (1 - (s.stamina ?? 1)))); if (still > 0.02) { const X = this.q[6]; B.chest.quaternion.multiply(X.setFromAxisAngle(XA, Math.sin(c * 1.9) * 0.014 * still)); B.spine.quaternion.multiply(X.setFromAxisAngle(ZA, Math.sin(c * 0.45) * 0.022 * still)); }
+  }
   // Running hard. The recorded runs are slower than a match, so at speed he leans into it, lifts his knees, folds the trailing leg
   // and turns his shoulders against his hips.
   drive(dt, s, k, U) {

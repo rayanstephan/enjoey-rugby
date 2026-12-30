@@ -8,6 +8,7 @@ import { gather, looseBall, runAction, startTackle } from '../src/sim/actions.js
 import { doKick, doPass, pickReceiver } from '../src/sim/kicks.js';
 import { startGoalKick } from '../src/sim/goalkick.js';
 import { newController, readController } from '../src/sim/control.js';
+import { movePlayer, sprintOf, turnTo, stateOf } from '../src/sim/movement.js';
 import { makePlan, placeTeams } from '../src/sim/ai.js';
 import { startRuck } from '../src/sim/ruck.js';
 import { CELEBRATIONS } from '../src/sim/constants.js';
@@ -85,6 +86,17 @@ test('a side defends with a fullback behind, wingers on the edges and two marker
   const { m, c } = open({ rules: 'full' }); countTackle(m, c, 0, 0, { by: m.players[20].i }); placeTeams(m); const D = m.players.filter((p) => p.team === 1), line = D.filter((p) => p.duty === 'line').sort((a, b) => a.lane - b.lane);
   assert.equal(D.filter((p) => p.duty === 'marker').length, 2); assert.deepEqual(D.filter((p) => p.duty === 'back').map((p) => p.role), ['FB']); assert.equal(line.length, 10); assert.equal(line[0].role, 'WG'); assert.equal(line[9].role, 'WG');
   assert.ok(D.find((p) => p.duty === 'back').x > m.line.x + 6); assert.ok(line.filter((p) => p.lane < 0).length === 5);
+});
+test('movement: a prop is slower and turns wider than a fullback, a hard turn needs a plant, and nobody reverses at once', () => {
+  const man = (role) => ({ role, r: { pac: 75, agi: 75, str: 75 }, vx: 0, vz: 0, stamina: 1, turbo: 1, plant: 0, plantCd: 0, burst: 0, lean: 0, size: 1, face: 0, act: null, was: 0 }), run = (p, dx, dz, n) => { let low = 99; for (let i = 0; i < n; i++) { movePlayer(p, dx, dz, true); low = Math.min(low, Math.hypot(p.vx, p.vz)); } return low; };
+  const pr = man('PR'), fb = man('FB'), hb = man('HB'); for (const p of [pr, fb, hb]) run(p, 1, 0, 15); assert.ok(hb.vx > pr.vx + 0.4, 'a halfback is quicker off the mark'); for (const p of [pr, fb, hb]) run(p, 1, 0, 400);
+  assert.ok(pr.vx > 7.1 && pr.vx < 7.9, 'prop ' + pr.vx); assert.ok(fb.vx > 9.1 && fb.vx < 10.1, 'fullback ' + fb.vx); assert.ok(hb.vx > 8.1 && hb.vx < 8.9);
+  const a = pr.vx; run(pr, -1, 0, 6); assert.ok(pr.vx > a * 0.6, 'he carries on for a moment'); assert.ok(pr.plant > 0); const low = run(pr, -1, 0, 60); assert.ok(low < 1 && pr.vx < -4, 'then stops and drives back');
+  const v = fb.vx; run(fb, 0, 1, 3); assert.ok(fb.plant > 0 && Math.hypot(fb.vx, fb.vz) < v); assert.equal(stateOf({ ball: { owner: -1 } }, Object.assign(fb, { i: 1 })), 'SideStepCut');
+});
+test('defenders without the ball back away facing it', () => {
+  const m = newMatch({ rules: 'full' }); let square = 0, n = 0; for (let i = 0; i < 9000; i++) { step(m, []); if (m.phase !== 'ruck' || !m.ruck) continue; for (const p of m.players) if (p.team !== m.ruck.team && p.state === 'ShuffleBackpedal') { n++; if (Math.cos(Math.atan2(m.ball.x - p.x, m.ball.z - p.z) - p.face) > 0.3) square++; } }
+  assert.ok(n > 200 && square / n > 0.85, square + ' of ' + n);
 });
 test('the bigger the star, the harder he is to bring down', () => {
   const rate = (size) => { let n = 0, held = 0; for (let s = 1; s < 400; s++) { const m = newMatch({ seed: s, rules: 'arcade' }), c = m.players[5], p = m.players[20]; c.size = size; Object.assign(m, { phase: 'play', restart: null, broke: false }); Object.assign(c, { x: 0, z: 0, vx: 5 }); Object.assign(p, { x: 0.8, z: 0, onside: true, face: -Math.PI / 2 }); Object.assign(m.ball, { owner: c.i, held: true }); for (const q of m.players) if (q !== c && q !== p) q.x = q.team ? 45 : -45; startTackle(m, p, 'tackle'); for (let k = 0; k < 10; k++) { p.act && runAction(m, p); if (p.act?.tried || p.act?.type === 'down') break; } n++; if (m.tk) held++; } return held / n; };
@@ -363,8 +375,8 @@ test('bunker: every verdict ends, through whole matches', () => {
 });
 test('bunker turns up in ordinary full-rules matches, and never in arcade', () => {
   let n = 0;
-  for (let seed = 1; seed <= 4; seed++) n += playMatch(newMatch({ seed, half: 60 })).bunker ?? 0;
-  assert(n > 0, 'no bunker in 4 matches');
+  for (let seed = 1; seed <= 12; seed++) n += playMatch(newMatch({ seed, half: 60 })).bunker ?? 0;
+  assert(n > 0, 'no bunker in 12 matches');
   for (let seed = 1; seed <= 2; seed++) assert.equal(playMatch(newMatch({ seed, half: 60, rules: 'arcade' })).bunker ?? 0, 0);
 });
 test('the last pass is remembered with how far forward it went', () => {

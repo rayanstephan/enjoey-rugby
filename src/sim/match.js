@@ -3,7 +3,8 @@
 import { BALL, CELEBRATIONS, CLOCK, DT, FORMATS, GOAL, HELP, RUN, TIMES, JOIN_IN } from './constants.js';
 import { clamp, dist, hyp, lerp, rnd } from './util.js';
 import { flyBall, newBall } from './ball.js';
-import { integrate, movePlayer, newPlayer, newStats, pst, separate, turnTo } from './players.js';
+import { integrate, newPlayer, newStats, pst, separate } from './players.js';
+import { MOVE, movePlayer, note, sprintOf, turnTo, watch } from './movement.js';
 import { dirOf, fit, rulesOf } from './kicks.js';
 import { FORMATIONS } from './formations.js';
 import { levelOf, readBall, runBrains, steer } from './ai.js';
@@ -125,12 +126,18 @@ function moveLive(m, p, inp, ci) {
   // The computer saves its turbo for when it matters.
   let turbo = rules.turbo;
   if (turbo && !inp && sprint && !(has || dist(p, b) < 12)) { sprint = sprint && p.turbo > 0.5; }
-  if (p.act?.type !== 'step') movePlayer(p, v.x, v.z, sprint, mult, turbo);
+  // Without the ball his side defends facing the play: sideways and backwards at a shuffle. Only with real ground to make up does he turn and run.
+  const toBall = Math.atan2(b.x - p.x || 0.01, b.z - p.z), foe = m.line ? m.line.team === p.team : b.owner >= 0 && m.players[b.owner].team !== p.team, square = !has && foe && !sprint;
+  if (!ci) { v.x *= p.pace; v.z *= p.pace; }
+  if (square) mult *= Math.min(1.13, MOVE.shuffle / MOVE.jog);
+  if (p.act?.type !== 'step') movePlayer(p, v.x, v.z, sprint, mult, turbo, !!ci);
+  p.retreat = foe && wait && !p.onside || (foe && wait && m.line && (p.x - m.line.x) * dirOf(m, m.ruck?.team ?? 1 - p.team) < -0.8);
   const sp = hyp(p.vx, p.vz);
   if (p.act?.type === 'step' && p.act.kind === 'spin') p.face += p.act.side * (2 * Math.PI) / p.act.dur * DT;
-  else if (has && hyp(v.x, v.z) > 0.25) turnTo(p, Math.atan2(v.x, v.z), 12 - sp * 0.5);
-  else if (sp > 1.4 && !(wait && m.line?.team === p.team && dist(p, b) < 14)) turnTo(p, Math.atan2(p.vx, p.vz));
-  else turnTo(p, Math.atan2(b.x - p.x || 0.01, b.z - p.z), 7);
+  else if (has && hyp(v.x, v.z) > 0.25) turnTo(p, Math.atan2(v.x, v.z), 12 - sp * 0.6);
+  else if (!square && sp > 1.4) turnTo(p, Math.atan2(p.vx, p.vz));
+  else turnTo(p, toBall);
+  watch(p, has ? p.face : toBall);
 }
 
 // Kick-off: the ball is on the tee, the kicker comes at it from a few steps back.
@@ -223,12 +230,13 @@ export function step(m, inputs = []) {
     } else if (p.act?.lock) { /* committed to a tackle, a fall or the ruck */ }
     else if (!fit(p) || !live) idle(m, p);
     else moveLive(m, p, inputOf(p), m.steered[p.i]);
+    if (!live || p.act?.lock) { p.torso *= 0.9; p.look *= 0.9; }
     runAction(m, p);
     if (!(m.phase === 'goalkick' && taker)) integrate(p);
     const X = P.length / 2 + P.inGoal + 1.5, Z = P.width / 2 + 3;
     p.x = clamp(p.x, -X, X); p.z = clamp(p.z, -Z, Z);
   }
-  separate(m.players);
+  separate(m.players); for (const p of m.players) note(m, p);
 
   // The ball.
   const prev = { x: b.x, y: b.y, z: b.z }, owner = m.players[b.owner];

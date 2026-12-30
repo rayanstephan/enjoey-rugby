@@ -326,8 +326,8 @@ export class Animator {
     this.blend.apply(dt, q, h, jump, half);
     h[0] += this.push[0]; h[1] += this.push[1]; h[2] += this.push[2];
     // Knees: a little bent whenever play is on and he is waiting, more for a low tackle or a stagger.
-    const sit = (this.still && s.ready === 1 ? 0.035 : 0) + (lunge ? 0.09 * key(s.act.t / s.act.dur, [[0, 0], [0.42, 1], [1, 0]]) : 0) + 0.13 * this.stag;
-    this.sit += (sit - this.sit) * min(1, dt * (lunge ? 14 : 6));
+    const sit = (this.still && s.ready === 1 ? 0.035 : 0) + (lunge ? 0.09 * key(s.act.t / s.act.dur, [[0, 0], [0.42, 1], [1, 0]]) : 0) + 0.13 * this.stag + 0.085 * (this.give = (this.give ?? 0) + ((s.low ?? 0) - (this.give ?? 0)) * min(1, dt * 13));
+    this.sit += (sit - this.sit) * min(1, dt * (lunge ? 14 : (s.low ?? 0) > 0.4 ? 16 : 7));
     if (!full && !(whole && (whole.kind === 'roll' || whole.travel === 1))) {
       const sp = s.speed || 1, air = !!whole, lean = [this.tilt[0] * (kick ? 0.4 : 1) + (this.still && s.ready === 1 ? 0.05 : 0) + (lunge ? 0.16 * this.sit / 0.09 : 0) + 0.3 * this.stag, this.tilt[1] * (kick ? 0.4 : 1)];
       this.feet.fix(dt, q, h, air ? 0 : M.down, whole ? 1 : M.stride, s.speed > 0.3 ? s.side / sp : 0, s.speed > 0.3 ? s.forward / sp : 1, s.speed < 0.6, whole ? null : lean, whole ? 0 : this.sit * size);

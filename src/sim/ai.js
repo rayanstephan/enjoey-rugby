@@ -2,7 +2,7 @@
 import { DT, DIFFICULTY, TEAMMATE } from './constants.js';
 import { clamp, dist, hyp, lerp, rnd, rndN, segDist } from './util.js';
 import { predictBall } from './ball.js';
-import { topSpeed } from './players.js';
+import { MOVE, topSpeed } from './movement.js';
 import { bombRange, dirOf, fit, kickScale, laneClear, nearestOpp, other, puntRange, ready, room } from './kicks.js';
 import { orderBall, startTackle } from './actions.js';
 
@@ -203,7 +203,13 @@ function support(m, p, c, rank) {
     // In line with the ball, a step or two behind it: a pass goes across the field, not back. The fullback trails the play.
     depth = p.role === 'FB' && !m.broke ? 5 : 1.05 + Math.min(Math.abs(z - c.z), 34) * 0.05;
   }
-  const x = clamp(c.x + c.vx * 0.3 - d * depth, -X, X), far = hyp(x - p.x, z - p.z);
+  // Running lines, not straight ones: the man nearest the ball bends his run in at the defence (under) or out and away (over), the fullback
+  // sweeps round behind, and nobody runs on top of a team mate or past the ball.
+  const side = Math.sign(z - c.z) || 1, t = p.gotLine === m.passes ? (p.lineT = (p.lineT ?? 0) + DT) : ((p.gotLine = m.passes), (p.lineT = 0)), bend = MOVE.lines.curve * Math.sin(Math.min(1, t / 1.1) * Math.PI);
+  if (!m.broke && rank < 4) z += (rank % 2 ? 1 : -1) * side * bend; if (p.role === 'FB' && !m.broke) z += (m.plan?.side ?? side) * bend * 1.6;
+  for (const o of m.players) if (o !== p && o.team === p.team && o !== c && fit(o) && o.i < p.i && Math.abs(o.tz - z) < MOVE.lines.gap && Math.abs(o.tx - (c.x - d * depth)) < 2.5) z = clamp(o.tz + (z < o.tz ? -1 : 1) * MOVE.lines.gap, -W + 1, W - 1);
+  z = clamp(z, -W + 1, W - 1); const x = clamp(c.x + c.vx * 0.3 - d * depth, -X, X), far = hyp(x - p.x, z - p.z), over = (p.x - c.x) * d;
+  p.pace = over > -0.5 ? MOVE.lines.hold : clamp(0.55 + far * 0.16, 0.55, 1); // hold back when level, so the pass still goes to somebody coming on to it
   go(p, x, z, far > 1.6 && (Math.abs(p.z - c.z) < 26 || (p.x - c.x) * d > -1));
 }
 
@@ -219,7 +225,8 @@ function defend(m, p, c, lv, info) {
     let x = m.line.x + d * 0.35, z = p.lane;
     if (p.duty === 'back') { const ln = m.line.x * d; x = d * Math.max(ln + 4, Math.min(ln + (style === 'drop' ? 24 : m.set.tackle < 3 ? 14 : 17) * kickScale(m), X + 1.5)); z = r.z * 0.7 + (m.plan?.side ?? 0) * 3; } // behind his line, in goal when they defend their own
     if (p.duty === 'wing') { x = d * Math.min(m.line.x * d + (style === 'drop' ? 15 : 7) * kickScale(m), X + 0.5); z = Math.sign(p.slot.z) * (W - 6); }
-    return go(p, x, z, hyp(x - p.x, z - p.z) > 2.2);
+    // Home behind his line: a real gap is run, the last few metres are walked back facing the ball.
+    return go(p, x, z, hyp(x - p.x, z - p.z) > (p.sprint ? 3.2 : 5.5));
   }
   if (!p.onside) return go(p, m.line.x + d * 0.8, p.z, true); // get back first
   const hunter = info.hunters.indexOf(p);

@@ -7,9 +7,11 @@ import { levelOf, makePlan, placeTeams, setDefence } from './ai.js';
 import { call, countTackle, deadBall, heldUp, metres, newSet, penalty, scoreTry, sixAgain } from './rules.js';
 import { looseBall } from './actions.js';
 import { pst } from './players.js';
+import { MOVE, massOf } from './movement.js';
 
 // ---- In the tackle ------------------------------------------------------------------------------------
 
+const SHOULDER = 0.3; // metres between the middles of two men when one has his shoulder in the other
 // p has got hold of c. They go to ground together over the next moment.
 export function wrapUp(m, c, p, kind) {
   const sp = hyp(c.vx, c.vz), big = kind === 'hit';
@@ -20,7 +22,8 @@ export function wrapUp(m, c, p, kind) {
   const back = !big && Math.sin(c.face) * (p.x - c.x) + Math.cos(c.face) * (p.z - c.z) < -0.05;
   c.act = { type: 'tackled', t: 0, dur: 30, lock: true, fall: true, big, back, side: Math.sign((p.x - c.x) * Math.cos(c.face) - (p.z - c.z) * Math.sin(c.face)) || 1 };
   c.guard = 0;
-  c.vx = c.vx * 0.55 + (big ? p.vx * 0.5 : 0); c.vz = c.vz * 0.55 + (big ? p.vz * 0.5 : 0);
+  // The two become one lump: its speed is theirs shared out by weight, so a prop at pace carries a halfback back and a big hit stops a runner dead.
+  { const a = massOf(c), b = massOf(p) * (big ? 1.5 : 1), s = a + b; m.tk.mx = (c.vx * a + p.vx * b) / s; m.tk.mz = (c.vz * a + p.vz * b) / s; }
   p.act = { ...p.act, dur: 30, lock: true, tried: true, made: true, on: c.i };
   m.stats[p.team].tackles++; pst(m, p, 'tackles'); if (big) pst(m, p, 'bigHits');
 }
@@ -28,6 +31,7 @@ export function wrapUp(m, c, p, kind) {
 // A second man in: quicker to ground.
 export function joinTackle(m, p) {
   const k = m.tk;
+  { const a = massOf(m.players[k.on]) + massOf(m.players[k.by[0]]), b = massOf(p); k.mx = (k.mx * a + p.vx * b * 0.6) / (a + b); k.mz = (k.mz * a + p.vz * b * 0.6) / (a + b); }
   k.by.push(p.i); k.dur = Math.max(k.t + 0.1, k.dur - 0.12); k.push *= 0.5;
   p.act = { ...p.act, dur: 30, lock: true, tried: true, made: true, on: k.on, second: true };
 }
@@ -38,12 +42,14 @@ export function runTackle(m) {
   const c = m.players[k.on], d = dirOf(m, c.team), lead = m.players[k.by[0]];
   k.t += DT;
   const g = clamp(1 - k.t / k.dur, 0, 1), f = g * g, w = 0.2; // driven a step or two, then down: nobody slides on
-  c.vx = lerp(c.vx, d * k.push * f, w); c.vz = lerp(c.vz, 0, w);
+  { const T = MOVE.contact, e = Math.exp(-T.drag * DT); k.mx *= e; k.mz *= e; c.vx = lerp(c.vx, k.mx + d * k.push * f * T.legs, T.blend); c.vz = lerp(c.vz, k.mz, T.blend); } // their shared speed grinds away in the turf while the runner's legs drive on
   k.by.forEach((i, n) => {
-    const p = m.players[i], L = hyp(k.ox, k.oz) || 1, r = 0.42;
+    const p = m.players[i], L = hyp(k.ox, k.oz) || 1, r = SHOULDER * Math.max(1, (c.size ?? 1) * 0.8);
     const ox = n ? -k.oz / L * (n % 2 ? r : -r) : (k.ox / L) * r, oz = n ? (k.ox / L) * (n % 2 ? r : -r) : (k.oz / L) * r;
-    p.vx = (c.x + ox - p.x) * 9; p.vz = (c.z + oz - p.z) * 9;
-    const v = hyp(p.vx, p.vz); if (v > 7) { p.vx *= 7 / v; p.vz *= 7 / v; }
+    // Head to one side, shoulder in the middle of him; the last half metre closes at once and from then on they move as one.
+    const s = (i % 2 ? 0.12 : -0.12) * (n ? 0 : 1), hx = ox - (oz / r) * s, hz = oz + (ox / r) * s;
+    p.vx = c.vx + (c.x + hx - p.x) * 15; p.vz = c.vz + (c.z + hz - p.z) * 15;
+    const v = hyp(p.vx, p.vz); if (v > 11) { p.vx *= 11 / v; p.vz *= 11 / v; }
     p.face = Math.atan2(c.x - p.x || 0.01, c.z - p.z);
   });
   // The computer looks for a pass out of the tackle.
