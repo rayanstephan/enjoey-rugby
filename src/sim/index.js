@@ -6,5 +6,6 @@ export { FORMATS, DIFFICULTY, DT, BALL_R, GOAL, PLAYS, DEFENCES } from './consta
 export { FORMATIONS } from './formations.js';
 export { pickReceiver, dirOf } from './kicks.js';
 export { COMET, flightTime, lapOf } from './comet.js';
+export { BEACH } from './beach.js';
 export { MARS, SLAM, marsAt, marsTime } from './mars.js';
 export { saveMatch, loadMatch, setHumans } from './state.js';

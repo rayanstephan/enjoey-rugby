@@ -60,9 +60,9 @@ export class Hud {
         case 'fire': if (e.team >= 0 && !m.drill) this.call('On fire!', this.nick(e.team), e.team, 'hot', 2); break;
         case 'golden': this.call('Golden point', 'Next score wins', -1, 'good', 2.8); break;
         case 'half': this.big(3.6, h('div', h('b', 'Half-time'), h('strong', score(e.score)))); break;
-        case 'full': this.big(9, h('div', h('b', 'Full-time'), h('strong', score(e.score)))); break;
+        case 'full': if (m.beach) break; this.big(9, h('div', h('b', 'Full-time'), h('strong', score(e.score)))); break;
         case 'call': if (e.text && !SEEN.includes(e.kind)) this.call(e.text, '', e.team ?? -1); break;
-        case 'drill': this.dr[e.round - 1] = e.ok ? 'ok' : 'fail'; this.call(e.ok ? 'Got it!' : 'Missed', '', -1, e.ok ? 'good' : 'bad', 1.2); break;
+        case 'drill': this.dr[e.round - 1] = e.ok ? 'ok' : 'fail'; this.call(e.ok ? (m.beach ? 'Caught! +1' : 'Got it!') : 'Missed', '', -1, e.ok ? 'good' : 'bad', 1.2); break;
         case 'play': if (m.controllers.some((c) => c.team === e.team) && PLAY[e.kind]) this.caption({ text: `${e.defence ? 'Defence' : 'Play'}: ${(this.sideNames && { far: this.sideNames()[0], near: this.sideNames()[1] }[e.kind]) ?? PLAY[e.kind]}` }); break;
       }
     }
@@ -111,8 +111,8 @@ export class Hud {
   update(m, dt) {
     this.put('s', `${m.score[0]} – ${m.score[1]}`, (v) => { this.score.textContent = v; }); this.put('c', clockMinute(m) + '′', (v) => { this.clock.textContent = v; });
     this.put('f', m.fire ?? -1, (v) => this.sides.forEach((s, i) => s.classList.toggle('fire', i === v)));
-    this.el.classList.toggle('drill', !!m.drill); // a drill hides the clock and tackle count (see style.css)
-    if (m.drill) { const d = m.drill, key = d.kind + d.round + this.dr.join(); this.put('dr', key, () => { const dd = drillOf(d.kind); this.drillName.textContent = dd?.name ?? 'Drill'; this.drillRound.textContent = `Round ${Math.max(1, d.round)} of ${d.of}`; this.dots.replaceChildren(...Array.from({ length: d.of }, (_, i) => h('i' + (this.dr[i] ? '.' + this.dr[i] : '') + (i === d.round - 1 && !this.dr[i] ? '.now' : '')))); }); }
+    this.el.classList.toggle('drill', !!m.drill); this.el.classList.toggle('beach', !!m.beach); // a drill hides the clock and tackle count (see style.css)
+    if (m.drill) { const d = m.drill, key = d.kind + d.round + this.dr.join(); this.put('dr', key, () => { const dd = drillOf(d.kind); this.drillName.textContent = dd?.name ?? 'Drill'; this.drillRound.textContent = m.beach ? `${d.score} ${d.score === 1 ? 'point' : 'points'}` : `Round ${Math.max(1, d.round)} of ${d.of}`; this.dots.replaceChildren(...Array.from({ length: d.of }, (_, i) => h('i' + (this.dr[i] ? '.' + this.dr[i] : '') + (i === d.round - 1 && !this.dr[i] ? '.now' : '')))); }); }
     this.tackles(m); this.goalKick(m); this.tickBanners(dt);
     if (this.two) { const c2 = m.controllers[1], i2 = c2?.player ?? -1, q2 = i2 >= 0 ? this.infoOf(i2) : null; this.put('n2', q2 ? `P2  ${q2.n}  ${q2.name}` : '', (v) => { this.name2.textContent = v; }); }
     this.put('cm', !!m.ball.comet || !!m.mars || (m.ridiculous && (m.phase === 'score' || m.players.some((q) => q.act?.type === 'slam'))), (v) => document.body.classList.toggle('comet', v)); this.put('sp', (!!m.ball.comet && lapOf(m.ball.comet.t) >= 0) || !!m.mars, (v) => document.body.classList.toggle('space', v)); this.bunker(m);
@@ -125,6 +125,7 @@ export class Hud {
     }
     let t = '';
     if (m.phase === 'set' && c && m.restart?.team === c.team) t = { kickoff: 'Kick-off: aim, hold Kick, let go', dropout: 'Drop-out: aim, hold Kick, let go' }[m.restart.type] ?? '';
+    if (m.beach?.stage === 'aim' && (m.drill.round > 1 || m.beach.t > 1.9)) { const B = m.beach, f = m.players[m.drill.foe], a = Math.atan2(f.x, f.z) - B.yaw, w = Math.atan2(Math.sin(a), Math.cos(a)), side = Math.abs(w) < (innerWidth < innerHeight ? 0.24 : 0.5) ? '' : w < 0 ? 'right' : 'left', far = `${Math.round(Math.hypot(f.x, f.z))} m`; t = side === 'left' ? `◀ ${far}` : side ? `${far} ▶` : m.drill.round === 1 ? `${far}: aim, hold Kick, let go` : far; }
     this.put('h', t, (v) => { this.hint.textContent = v; this.hint.classList.toggle('on', !!v); });
     if (this.capT > 0 && (this.capT -= dt) <= 0) this.cap.classList.remove('on');
   }

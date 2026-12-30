@@ -94,7 +94,7 @@ class App {
     this.view = new MatchView(this.r, { match: this.match, lineups: this.lineups, kits, teams, quality: this.quality, real: this.real }); this.view.tape = new Tape(this.view); // the last half minute, for the replay screen
    
     this.hud.start(teams, kits, (i) => this.infoOf(i), this.nHumans); this.mode = 'match'; this.acc = 0; this.resize();
-    $('menu').className = ''; this.input.setActive(true); document.activeElement?.blur(); this.sound.whistle(1); this.talk.lineupHas = this.lineups.some((l) => l.some((p) => p.star)); if (!this.match.drill) this.talk.start(this.match, this.matchTeams.map((t) => t.id)); this.view.look = this.opts.look ?? 'behind'; this.view.mine = side; this.tune = -1;
+    $('menu').className = ''; this.input.setActive(true); document.activeElement?.blur(); this.sound.beach(!!this.match.beach); if (!this.match.beach) this.sound.whistle(1); this.talk.lineupHas = this.lineups.some((l) => l.some((p) => p.star)); if (!this.match.drill) this.talk.start(this.match, this.matchTeams.map((t) => t.id)); this.view.look = this.opts.look ?? 'behind'; this.view.mine = side; this.tune = -1;
   }
   // A match with friends (net/play.js): the same screen and sounds, but this.game moves it on.
   beginOnline({ teams, lineups, kits, settings }) {
@@ -139,7 +139,7 @@ class App {
       if (bunker && this.lastPhase !== 'bunker') this.sound.roll(); else if (!bunker && this.lastPhase === 'bunker') this.sound.stopRoll();
       this.lastPhase = m.phase;
       this.pads(m);
-      this.sound.onEvents(evs); this.hud.onEvents(evs, m); if (!m.drill) this.talk.onEvents(evs, (i) => this.infoOf(i), dt, m); { const v = m.phase === 'half' || m.phase === 'full' ? 0.3 : m.phase === 'score' ? 0.16 : m.phase === 'set' && m.period === 1 && m.time < 1 ? 0.24 : 0; if (v !== this.tune) { this.tune = v; this.sound.music(v, v ? 0.4 : 1.2); } } /* music for the run-out, tries and breaks */ this.hud.update(m, dt); this.hud.replay(!!v.replaying); this.sound.level(v.joy);
+      this.sound.onEvents(evs); this.hud.onEvents(evs, m); if (!m.drill) this.talk.onEvents(evs, (i) => this.infoOf(i), dt, m); { const v = m.phase === 'half' || m.phase === 'full' ? 0.3 : m.phase === 'score' ? 0.16 : m.phase === 'set' && m.period === 1 && m.time < 1 ? 0.24 : 0; if (v !== this.tune) { this.tune = v; this.sound.music(v, v ? 0.4 : 1.2); } } /* music for the run-out, tries and breaks */ this.hud.update(m, dt); this.hud.replay(!!v.replaying); this.sound.level(m.beach ? -1 : v.joy);
       if (this.game) { this.watchHost(); this.waiting4(this.game.waiting && this.game instanceof GuestGame); if (m.phase === 'full' && m.phaseT > 5 && !this.told) { this.told = true; this.onlineOver(); } else if (m.phase !== 'full') this.told = false; }
       else if (m.phase === 'full' && m.phaseT > 3) this.endMatch();
     }
@@ -150,7 +150,7 @@ class App {
     const me = this.mySide ?? 0, b = m.ball, p = m.players[b.owner]; let own = m.set.team; // the same reading as the match: whoever has it, is about to catch it, or can chase the other side's kick
     if (m.phase === 'ruck' || m.phase === 'scrum') own = m.ruck?.team ?? own; else if (m.phase === 'set' && m.restart) own = m.restart.team; else if (p) own = p.team; else if (b.target >= 0) own = b.lastTeam; else if (b.kick) own = 1 - b.kick.team;
     { const p = m.players[m.controllers[0]?.player]; if (p) this.input.setEnergy(m.rules === 'arcade' ? (p.spent ? Math.min(0.2, p.turbo) : p.turbo) : p.stamina); }
-    if (m.phase === 'goalkick') this.input.mode(m.goalKick?.human && (m.goalKick.ctrl ?? 0) === 0 && m.goalKick.stage === 'aim' ? (m.goalKick.charge >= 0 ? 'goalpower' : 'goalkick') : 'watch'); else { const c = m.players[m.ball.owner], line = c && m.phase === 'play' && own === me && m.controllers[0]?.player === c.i && c.x * (c.team === 0 ? 1 : -1) * m.ends > m.pitch.length / 2; this.input.mode(line ? 'ingoal' : own === me ? 'play' : 'defend'); }
+    if (m.beach) this.input.mode(m.beach.stage === 'aim' ? 'goalkick' : 'watch'); else if (m.phase === 'goalkick') this.input.mode(m.goalKick?.human && (m.goalKick.ctrl ?? 0) === 0 && m.goalKick.stage === 'aim' ? (m.goalKick.charge >= 0 ? 'goalpower' : 'goalkick') : 'watch'); else { const c = m.players[m.ball.owner], line = c && m.phase === 'play' && own === me && m.controllers[0]?.player === c.i && c.x * (c.team === 0 ? 1 : -1) * m.ends > m.pitch.length / 2; this.input.mode(line ? 'ingoal' : own === me ? 'play' : 'defend'); }
     { const call = m.phase === 'ruck' || (m.phase === 'set' && m.restart?.type === 'tap'); this.input.setPlays(m.drill ? null : own === me ? (call ? 'attack' : null) : m.phase === 'ruck' || m.phase === 'scrum' ? 'defence' : null, own === me ? PLAYS.indexOf(m.set.play ?? '-') : DEFENCES.indexOf(m.dcall?.[me] ?? '-')); }
     this.input.setSides(this.view.sideNames()); this.input.setDrop(!!p && p.i === m.controllers[0]?.player && m.phase === 'play' && Math.hypot((dirOf(m, me) * m.pitch.length) / 2 - p.x, p.z) < 4 * m.pitch.ten);
   }

@@ -20,7 +20,7 @@ export function lineup(format, overall, seed, star = false) {
 }
 export const newMatch = (o = {}) => { const format = o.format ?? 13, seed = o.seed ?? 1; return createMatch({ format, rules: 'full', difficulty: 'medium', half: 120, humans: [], ...o, seed, lineups: o.lineups ?? [lineup(format, o.a ?? 80, seed * 2 + 1, true), lineup(format, o.b ?? 80, seed * 2 + 2)] }); };
 
-export const EVENTS = 'mars marspart marsback slam comet cometspace cometfall impact lock kickoff pass kick tackle break miss step ptb handover knockon forward scrum penalty sixagain try goal post bounce touch dead heldup sinbin back linebreak intercept loose fire siren half full golden whistle call catch play bunker drill'.split(' ');
+export const EVENTS = 'splash mars marspart marsback slam comet cometspace cometfall impact lock kickoff pass kick tackle break miss step ptb handover knockon forward scrum penalty sixagain try goal post bounce touch dead heldup sinbin back linebreak intercept loose fire siren half full golden whistle call catch play bunker drill'.split(' ');
 const LIMIT = { set: 9, play: 60, ruck: 8, scrum: 4, score: 6, bunker: 6, goalkick: 75, dead: 5, half: 6, full: 1e9 };
 
 // Buttons pressed at random, but the way a person would: hold a direction for a while, tap or hold a button.

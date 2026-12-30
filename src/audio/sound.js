@@ -41,11 +41,11 @@ export class Sound {
   // One part of the commentary. Returns a function that cuts it off.
   speak(buffer, delay, from, len, v = 1) { const c = this.c, s = c.createBufferSource(), g = c.createGain(); s.buffer = buffer; s.connect(g); g.gain.value = v; g.connect(this.caller); s.start(c.currentTime + delay, from, len); return () => { try { g.gain.setTargetAtTime(0, c.currentTime, 0.02); s.stop(c.currentTime + 0.1); } catch { /* over already */ } }; }
   duck(len) { const t = this.c.currentTime, g = this.stand.gain; g.cancelScheduledValues(t); g.setTargetAtTime(0.5, t, 0.08); g.setTargetAtTime(1, t + len, 0.4); }
-  level(joy) { if (this.c && this.real) {
+  level(joy) { if (joy < 0) { if (this.c) { const t = this.c.currentTime; this.crowd.gain.setTargetAtTime(0, t, 0.3); this.murmur.gain.setTargetAtTime(0, t, 0.3); if (!this.wash) this.beach(true); this.wash.gain.setTargetAtTime(0.16, t, 0.8); } return; } if (this.c && this.real) {
       const t = this.c.currentTime; this.crowd.gain.value = 0; this.murmur.gain.setTargetAtTime(0.3 + joy * 0.6, t, joy > 0.6 ? 0.2 : 1);
       if (joy < 0.2) { this.last ??= t; if (t - this.last > this.nextChant) { this.last = t; this.nextChant = between(35, 70); if (!this.shouts.size) this.shout('chant', 0.3); } }
     } else if (this.c) { const t = this.c.currentTime; this.crowd.gain.setTargetAtTime(0.1 + joy * 0.75, t, joy > 0.6 ? 0.15 : 0.9); this.bands[0].frequency.setTargetAtTime(420 + joy * 260, t, 0.4); } }
-  quiet() { if (this.c) { const t = this.c.currentTime; this.crowd.gain.setTargetAtTime(0, t, 0.3); this.murmur.gain.setTargetAtTime(0, t, 0.3); for (const { s, g } of this.shouts) { g.gain.setTargetAtTime(0, t, 0.2); s.stop(t + 1); } this.shouts.clear(); } }
+  quiet() { if (this.c) { const t = this.c.currentTime; this.wash?.gain.setTargetAtTime(0, t, 0.3); this.crowd.gain.setTargetAtTime(0, t, 0.3); this.murmur.gain.setTargetAtTime(0, t, 0.3); for (const { s, g } of this.shouts) { g.gain.setTargetAtTime(0, t, 0.2); s.stop(t + 1); } this.shouts.clear(); } }
   thump(p = 0.5, f = 150, len = 0.12) {
     if (!this.c) return; const c = this.c, t = c.currentTime, o = c.createOscillator(), g = c.createGain();
     o.frequency.setValueAtTime(f + p * 60, t); o.frequency.exponentialRampToValueAtTime(48, t + len); g.gain.setValueAtTime(0.22 + p * 0.5, t); g.gain.exponentialRampToValueAtTime(0.001, t + len); o.connect(g); g.connect(this.out); o.start(t); o.stop(t + len + 0.02);
@@ -80,6 +80,8 @@ export class Sound {
     g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(0.13, t0 + 0.05); g.gain.setValueAtTime(0.13, t0 + L * 4 - 0.1); g.gain.linearRampToValueAtTime(0, t0 + L * 4);
     for (const d of [0, 4]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.detune.value = d * 3; for (let i = 0; i < 4; i++) o.frequency.setValueAtTime(i % 2 ? 466 : 370, t0 + i * L); o.connect(lp); o.start(t0); o.stop(t0 + L * 4 + 0.05); }
   }
+  // The sea at the Beach Drill, in place of the crowd: a slow wash that comes and goes.
+  beach(on) { this.sea = on; if (!on || !this.c) { this.wash?.gain.setTargetAtTime(0, this.c.currentTime, 0.3); return; } if (!this.wash) { const c = this.c, s = c.createBufferSource(), f = c.createBiquadFilter(), g = (this.wash = c.createGain()), lfo = c.createOscillator(), d = c.createGain(); s.buffer = this.noise; s.loop = true; f.type = 'lowpass'; f.frequency.value = 620; g.gain.value = 0; const w = c.createGain(); w.gain.value = 0.6; lfo.frequency.value = 0.14; d.gain.value = 0.35; lfo.connect(d); d.connect(w.gain); s.connect(f); f.connect(w); w.connect(g); g.connect(this.out); s.start(); lfo.start(); } this.wash.gain.setTargetAtTime(0.16, this.c.currentTime, 0.8); }
   // Fireworks: n of them, the first after `wait` seconds.
   party(n, wait) { for (let i = 0; i < n; i++) setTimeout(() => { const v = between(0.25, 0.5); this.thump(v, between(60, 95), 0.35); this.hiss(v * 0.8, between(700, 1500), 0.25); setTimeout(() => { for (let j = 0; j < 4; j++) setTimeout(() => this.hiss(0.07, between(3500, 6500), 0.05), j * between(40, 90)); }, 180); }, (wait + i * 0.21) * 1000); }
   onEvents(ev) {
@@ -104,6 +106,7 @@ export class Sound {
       case 'marspart': if (e.part === 1) this.whoosh(260, 2900, 1.05, 0.6); else if (e.part === 2) this.whoosh(90, 260, 1.9, 0.3); else if (e.part === 3) setTimeout(() => { this.play('boom', { v: 0.8, rate: 0.7 }); this.thump(1, 40, 1); }, 320); else if (e.part === 4) this.whoosh(120, 900, 1.5, 0.35); else this.whoosh(2800, 160, 0.85, 0.75); break;
       case 'marsback': this.play('boom', { v: 1 }); this.thump(1, 46, 0.9); this.hiss(0.6, 300, 1.1); this.roar(); this.party(3, 0.8); break;
       case 'slam': this.wild = true; this.whoosh(240, 2400, 0.9, 0.55); this.hiss(0.4, 500, 0.6); break;
+      case 'splash': this.hiss(0.5, 700, 0.5); this.hiss(0.25, 2400, 0.35); this.thump(0.4, 90, 0.16); break;
       case 'lock': this.play('kicks', { v: 0.22, rate: 1.5, len: 0.12 }); break;
       case 'post': this.ping(); this.ooh(0.5); break;
       case 'try': this.roar(); blow = 0.8; if (e.wild) { this.play('boom', { v: 0.8 }); this.party(13, 0.75); } break;

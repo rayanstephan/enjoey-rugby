@@ -1,6 +1,6 @@
 // The referee's key decisions, one at a time. Run: node tests/rulings.test.js
 import assert from 'node:assert/strict';
-import { step, emptyInput, clockMinute, dirOf } from '../src/sim/index.js';
+import { step, emptyInput, clockMinute, dirOf, BEACH } from '../src/sim/index.js';
 import { newMatch, lineup, playMatch, goalPress } from './helpers.js';
 import { newSet, countTackle, penalty, scoreTry } from '../src/sim/rules.js';
 import { wrapUp } from '../src/sim/ruck.js';
@@ -107,6 +107,10 @@ test('Ridiculous Mode: a person\'s Big hit sends the runner to Mars and back, kn
   const { m, c } = go(true); const ev = [], run = (n, until) => { for (let i = 0; i < n && !until?.(); i++) { step(m, [emptyInput()]); ev.push(...m.events); } }; run(20, () => m.mars); assert.ok(m.mars, 'a guard or a side step does not save him'); const clock = m.time; assert.equal(m.ball.owner, -1); run(60 * 9, () => !m.mars); assert.equal(m.time, clock); const back = ev.find((e) => e.type === 'marsback'); assert.ok(back?.out); assert.ok(c.ko && c.bin > 0 && m.craters.length === 1);
   for (let i = 0; i < 60 * 30 && c.ko; i++) step(m, [emptyInput()]); assert.ok(!c.ko && c.bin <= 0, 'he gets up again');
   const t = newMatch({ seed: 6, format: 13, ridiculous: true, rules: 'full', humans: [] }), r = t.players.find((q) => q.team === 0 && q.role === 'WG'), d = t.ends; t.phase = 'play'; t.restart = null; for (const q of t.players) q.x = -d * 20; r.x = d * (t.pitch.length / 2 + 0.3); r.z = 3; r.act = null; t.ball.owner = r.i; t.ball.x = r.x; t.ball.z = 3; let slam = false, n = 0; for (; n < 600 && t.phase === 'play'; n++) { step(t, []); slam ||= r.act?.type === 'slam'; } assert.ok(slam); assert.equal(t.phase, 'score'); assert.equal(t.score[0], 4);
+});
+test('Beach Drill: a kick that lands near the friend is caught and scores a point, a wide one does not, and ten kicks end it', () => {
+  const play = (off) => { const m = newMatch({ seed: 3, format: 7, drill: 'beach', difficulty: 'medium', humans: [{ team: 0 }] }); let hold = false, n = 0; for (; n < 60 * 240 && m.phase !== 'full'; n++) { const B = m.beach, x = emptyInput(); if (B.stage === 'aim') { const f = B.go, q0 = Math.atan2(f.x, f.z) + off - B.yaw, q = Math.atan2(Math.sin(q0), Math.cos(q0)), P = (Math.hypot(f.x, f.z) - 0.6 - BEACH.near) / (BEACH.far - BEACH.near); if (Math.abs(q) > 0.02 && !hold) x.x = -Math.sign(q) * Math.min(1, Math.max(0.2, Math.abs(q) * 3)); else if (B.t > 0.6) { hold = true; x.kick = !(m.controllers[0].charge >= 0 && B.power >= P); } } else hold = false; step(m, [x]); } return m; };
+  const good = play(0), wide = play(0.8); assert.equal(good.phase, 'full'); assert.equal(good.drill.score, 10); assert.equal(good.drill.round, 10); assert.equal(wide.phase, 'full'); assert.equal(wide.drill.score, 0);
 });
 test('movement: a prop is slower and turns wider than a fullback, a hard turn needs a plant, and nobody reverses at once', () => {
   const man = (role) => ({ role, r: { pac: 75, agi: 75, str: 75 }, vx: 0, vz: 0, stamina: 1, turbo: 1, plant: 0, plantCd: 0, burst: 0, lean: 0, size: 1, face: 0, act: null, was: 0 }), run = (p, dx, dz, n) => { let low = 99; for (let i = 0; i < n; i++) { movePlayer(p, dx, dz, true); low = Math.min(low, Math.hypot(p.vx, p.vz)); } return low; };

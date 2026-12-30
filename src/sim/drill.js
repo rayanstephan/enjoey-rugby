@@ -1,6 +1,7 @@
 // Skill drills: one person practises one part of the game, with no clock and arcade rules. Each round is set up by hand,
 // then judged from the events it makes (drillStep). The rounds use the normal phases, acts, tackles and kicks.
 import { DRILL, DT } from './constants.js';
+import { BEACH } from './beach.js';
 import { newBall } from './ball.js';
 import { rnd } from './util.js';
 import { bestKicker, finish, startGoalKick } from './goalkick.js';
@@ -9,7 +10,7 @@ import { orderBall } from './actions.js';
 import { drillRound, newSet, snapPlayers } from './rules.js';
 
 // Rounds per drill.
-const OF = { goalkick: 6, tackle: 6, run: 5, catch: 6 };
+const OF = { goalkick: 6, tackle: 6, run: 5, catch: 6, beach: BEACH.rounds }; // beach: src/sim/beach.js
 // Goal kicks: [tens out from the posts, tens across]. The last one is out near the touchline.
 const SPOTS = [[2, 0], [2.5, 0.6], [3, -1], [3.3, 1.4], [3.7, -2], [4, 'touch']];
 

@@ -5,6 +5,7 @@ import { clamp, dist, hyp, lerp, rnd } from './util.js';
 import { flyBall, newBall } from './ball.js';
 import { runBlasted, runComet } from './comet.js';
 import { runMars } from './mars.js';
+import { runBeach, startBeach } from './beach.js';
 import { integrate, newPlayer, newStats, pst, separate } from './players.js';
 import { MOVE, movePlayer, note, sprintOf, turnTo, watch } from './movement.js';
 import { dirOf, fit, rulesOf } from './kicks.js';
@@ -44,14 +45,14 @@ export function createMatch(o) {
     seen: -1, seenT: 0, style: 'slide', dcall: [null, null], /* how the side without the ball defends, and what a person has called */ restart: null, goalKick: null, tryAt: null, next: null, pause: 0, firstKick: 0, cut: 0,
     controllers: (drill ? [{ team: 0 }] : (o.humans ?? [])).map((h) => newController(h.team, h.name)),
     human: [false, false], steered: {}, events: [], tick: 0,
-    lastPass: null, bunker: null, debug: o.debug ?? {}, drill, ridiculous: !!o.ridiculous && !drill, craters: [], mars: null, /* Ridiculous Mode: comet.js, mars.js */
+    lastPass: null, bunker: null, debug: o.debug ?? {}, drill, ridiculous: !!o.ridiculous && !drill, craters: [], mars: null, beach: null, /* Ridiculous Mode: comet.js, mars.js */
   };
   for (const team of [0, 1]) slots.forEach((s, k) => m.players.push(newPlayer(m.players.length, team, s, o.lineups[team][k])));
   m.playerStats = m.players.map(() => newStats());
   for (const c of m.controllers) m.human[c.team] = true;
   if (rulesOf(m).wind) { const a = rnd(m) * Math.PI * 2, w = rnd(m) * 5; m.wind = { x: Math.cos(a) * w, z: Math.sin(a) * w }; }
   m.firstKick = rnd(m) < 0.5 ? 0 : 1;
-  if (drill) startRound(m);
+  if (drill?.kind === 'beach') startBeach(m); else if (drill) startRound(m);
   else if (o.scenario) startScenario(m, o.scenario);
   else kickOff(m, m.firstKick);
   m.events.length = 0;
@@ -180,6 +181,7 @@ export function step(m, inputs = []) {
   m.tick++; m.phaseT += DT;
   const b = m.ball, P = m.pitch;
 
+  if (m.drill?.kind === 'beach') { if (m.phase !== 'full') runBeach(m, inputs[0] ?? m.controllers[0].prev); return m; } // the Beach Drill is a game of its own
   if (m.mars) { const C = m.controllers, press = C.length === 1 && ['pass', 'kick', 'bomb', 'step'].some((k) => inputs[0]?.[k] && !C[0].prev[k]); m.phaseT -= DT; C.forEach((c, i) => { c.prev = { ...(inputs[i] ?? c.prev) }; c.charge = -1; c.buffer = null; }); runMars(m, press); return m; } // everybody waits while he is on Mars
 
   // Who is steering whom.

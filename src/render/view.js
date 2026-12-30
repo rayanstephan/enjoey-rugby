@@ -9,6 +9,7 @@ import { LampShadows } from './lamp-shadows.js';
 import { Film } from './film.js';
 import { CometShow } from './comet.js';
 import { MarsShow } from './mars.js';
+import { PAL, SWIM, makeBeach } from './beach.js';
 
 import { BALL } from '../sim/movement.js';
 
@@ -30,17 +31,18 @@ export class MatchView {
     if (this.film && match.rules === 'arcade') this.film.mat.uniforms.vivid.value = 1; // arcade colours are brighter, as on television
     const s = (this.scene = new T.Scene()), P = match.pitch, rain = match.weather === 'rain';
     this.cam = new T.PerspectiveCamera(30, 1, 0.5, 400);
-    const { sky, map } = makeSky(renderer); s.add(sky); this.sky = sky; s.environment = map; s.environmentIntensity = 0.8; this.env = map;
-    s.fog = new T.Fog('#1c2a44', rain ? 45 : 70, rain ? 180 : 230);
+    this.beach = match.drill?.kind === 'beach' ? makeBeach(renderer, quality) : null; // the Beach Drill
+    const { sky, map } = this.beach ? { sky: this.beach.dome, map: this.beach.map } : makeSky(renderer); s.add(sky); this.sky = sky; s.environment = map; s.environmentIntensity = 0.8; this.env = map;
+    s.fog = this.beach ? new T.Fog('#c3e1ec', 130, 900) : new T.Fog('#1c2a44', rain ? 45 : 70, rain ? 180 : 230); if (this.beach) { this.cam.far = 1200; this.cam.near = 0.3; }
     s.add(new T.HemisphereLight('#cfe0ff', '#3c5a2c', rain ? 1.3 : 1.15));
     const sun = (this.sun = new T.DirectionalLight('#fff6e6', rain ? 2.4 : 3.1)); sun.castShadow = true;
     const area = P.n > 9 ? 27 : 24; Object.assign(sun.shadow.camera, { left: -area, right: area, top: area, bottom: -area, near: 2, far: 100 }); // the line stretches away from the camera, so cover plenty of depth
     sun.shadow.mapSize.setScalar(quality === 'low' ? 1024 : 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03; s.add(sun, sun.target);
     const rim = new T.DirectionalLight('#bcd4ff', 1.1); rim.position.set(-20, 24, -30); s.add(rim);
-    this.stadium = makeStadium(P, teams[0], teams[1], quality, { rain }); s.add(this.stadium.group);
+    this.stadium = this.beach ?? makeStadium(P, teams[0], teams[1], quality, { rain }); s.add(this.stadium.group);
 
     this.players = match.players.map((p, i) => {
-      const info = lineups[p.team][i % match.format], mesh = (real?.make ?? makePlayerMesh)(info, kits[p.team], { detail: info.star ? 1024 : 512, lite: quality === 'low' && !info.star });
+      const swim = this.beach && (i === match.drill.who ? SWIM : i === match.drill.foe ? PAL : null), info = swim === PAL ? { ...lineups[p.team][i % match.format], name: 'Friend', height: 170 } : lineups[p.team][i % match.format], mesh = (real?.make ?? makePlayerMesh)(info, swim || kits[p.team], { detail: info.star ? 1024 : 512, lite: quality === 'low' && !info.star });
       s.add(mesh.group);
       return { mesh, anim: new (real?.Player ?? Animator)(mesh, (i * 0.37) % 1), prev: { x: p.x, z: p.z, face: p.face }, info, turbo: p.turbo ?? 1, burn: 0, fast: 0 };
     });
@@ -73,7 +75,7 @@ export class MatchView {
   dir(team) { return (team === 0 ? 1 : -1) * this.m.ends; }
 
   // Which way is up on the screen, across the field: [x, z]. The stick is turned to match, so pushing it up always runs up the screen.
-  up2() { const m = this.m, d = this.dir(this.mine ?? 0); if (m.phase === 'goalkick' || (this.look ?? 'side') === 'side' || (this.look === 'top' && this.w > this.h)) return [0, -1]; return [d, 0]; }
+  up2() { if (this.beach) return [0, -1]; const m = this.m, d = this.dir(this.mine ?? 0); if (m.phase === 'goalkick' || (this.look ?? 'side') === 'side' || (this.look === 'top' && this.w > this.h)) return [0, -1]; return [d, 0]; }
   steer(i) { const [ux, uz] = this.up2(); if (uz === -1 || (!i.x && !i.z)) return i; const { x, z } = i; return { ...i, x: -uz * x - ux * z, z: ux * x - uz * z }; }
   sideNames() { const [ux] = this.up2(); return ux ? (ux > 0 ? ['To the left', 'To the right'] : ['To the right', 'To the left']) : ['To the top', 'To the bottom']; }
 
@@ -104,6 +106,7 @@ export class MatchView {
     const cheer = (j) => { this.joy = Math.max(this.joy, j); }, jolt = (s) => { this.shake = Math.max(this.shake, s); };
     for (const e of ev) {
       const at = this.m.players[e.on ?? e.p];
+      if (e.type === 'splash') { for (let i = 0; i < 26; i++) { const a = Math.random() * 6.3, s = Math.random() * 1.6; this.fx.emit(e.x + Math.cos(a) * 0.2, -0.1, e.z + Math.sin(a) * 0.2, Math.cos(a) * s, 2.5 + Math.random() * 3, Math.sin(a) * s, 0.6 + Math.random() * 0.3, 0.16, 0.5, '#ffffff', 0.7, 0.2, -9, 0.6); } continue; }
       if (e.type === 'impact') { this.comet?.hit(e); cheer(1); continue; }
       if (e.type === 'try') { cheer(1); jolt(0.22); this.party = this.m.rules === 'arcade' ? 3 : 0; this.colors = [this.kits[e.team].shirt, this.kits[e.team].shirt2, '#ffd23c', '#ffffff']; }
       else if (e.type === 'goal') { if (e.good) cheer(e.kind === 'field' ? 1 : 0.8); }
@@ -133,12 +136,13 @@ export class MatchView {
       const p = m.players[i], v = this.players[i], q = v.prev, g = v.mesh.group;
       const far = jump || Math.hypot(p.x - q.x, p.z - q.z) > 1.5, x = far ? p.x : lerp(q.x, p.x, a), z = far ? p.z : lerp(q.z, p.z, a), face = far ? p.face : q.face + wrap(p.face - q.face) * a;
       g.position.set(x, 0, z); g.rotation.y = face; if (this.comet) { const o = p.act?.type === 'blasted' ? CometShow.fly(p.act.t) : null; if (!o && v.gone) { this.comet.twinkle(v.gone.x, v.gone.y, v.gone.z); v.gone = null; } if (o) { g.position.y = o.y; v.gone = { x, y: o.y, z }; } g.rotation.x = o?.turn ?? 0; g.rotation.z = 0; }
+      if (this.beach && i === m.drill.foe) g.position.y = this.beach.depth(v.mesh.scale ?? 1);
       const stunt = this.mars?.carry(i, p.act, g, x, z, face, p.size ?? 1); // away to Mars, or a flying try: the act to draw instead
       this.sphere.center.set(g.position.x, 1 + g.position.y, g.position.z); g.visible = (!(p.bin > 0) || !!p.ko) && (!m.mars || m.mars.t > 0.6 || i === m.mars.on || i === m.mars.by) /* the hit: only the two of them */ && this.frustum.intersectsSphere(this.sphere);
       // Out of the picture a player moves every third time, so that a replay's camera can turn to him.
       const holds = own === i; let step = dt; if (g.visible || holds) v.owed = 0; else { v.owed = (v.owed ?? 0) + dt; if (!this.tape || !dt || (i + this.turnOf) % 3) continue; step = v.owed; v.owed = 0; }
       const sn = Math.sin(face), cs = Math.cos(face), speed = Math.hypot(p.vx, p.vz);
-      _s.speed = speed; _s.forward = p.vx * sn + p.vz * cs; _s.side = p.vx * cs - p.vz * sn; _s.lean = p.lean ?? 0; _s.act = p.act?.type === 'blasted' ? Object.assign(_fly, { t: 0.5 + p.act.t }) : stunt === undefined ? p.act : stunt; if (stunt === null) { _s.speed = _s.forward = p.vx || p.vz ? 6.5 : 0; _s.side = 0; } _s.carrying = holds; _s.stamina = p.stamina; _s.left = p.left;
+      _s.speed = speed; _s.forward = p.vx * sn + p.vz * cs; _s.side = p.vx * cs - p.vz * sn; _s.lean = p.lean ?? 0; _s.act = p.act?.type === 'blasted' ? Object.assign(_fly, { t: 0.5 + p.act.t }) : stunt === undefined ? p.act : stunt; if (this.beach && i === m.drill.foe && p.act?.type === 'catch') _s.act = null; if (stunt === null) { _s.speed = _s.forward = p.vx || p.vz ? 6.5 : 0; _s.side = 0; } _s.carrying = holds; _s.stamina = p.stamina; _s.left = p.left;
       _s.guard = active && withBall >= 0 && withBall !== p.team ? 1 : 0; _s.lookAt = wrap(Math.atan2(bx - x, bz - z) - face); _s.top = this.look === 'top'; _s.torso = p.torso ?? 0; _s.look = p.look ?? 0; _s.low = stunt === null && _s.speed === 0 ? 1 : low(p, speed); _s.state = p.state; if (holds) _s.lookAt = 0; _s.idle = !active && !p.act && speed < 0.3;
       if (holds && !p.act && v.anim.tuck < 0.2 && Math.abs(sn) > 0.4) v.anim.arm = sn > 0 ? -1 : 1; // carry it on the camera's side
       v.anim.update(step, _s);
@@ -148,12 +152,12 @@ export class MatchView {
         if (holds && m.fire === p.team && active) { this.fx.flame(x - sn * 0.12, 0.35 + Math.random() * 1.1, z - cs * 0.12, 1, p.vx, p.vz); if (this.quality !== 'low') this.fx.flame(x - sn * 0.1, 0.2 + Math.random() * 0.5, z - cs * 0.1, 0.8, p.vx, p.vz); }
       }
     }
-    this.contact(dt, (i) => m.players[i].act); this.awaiting(dt, bx, by, bz);
+    this.contact(dt, (i) => m.players[i].act); this.awaiting(dt, bx, by, bz); this.beach?.wade(this, dt);
     this.lamps?.update(this.players);
     this.placeBall(dt, bx, by, bz, jump);
     if (arcade && flash && m.fire >= 0 && active && (withBall < 0 ? b.lastTeam : withBall) === m.fire) { const q = this.ball.position; this.fx.flame(q.x, q.y, q.z, 0.75, b.owner < 0 ? b.vx : 0, b.owner < 0 ? b.vz : 0); }
     if (this.party > 0 && flash && m.phase === 'score') { this.party -= dt; this.fx.confetti(this.focus.x, this.focus.z, this.colors, this.quality === 'low' ? 1 : 3); }
-    this.markers(dt, by); if (this.free || m.mars) for (const q of this.marks) q.visible = false;
+    this.markers(dt, by); if (this.beach) this.beachMarks(dt); if (this.free || m.mars) for (const q of this.marks) q.visible = false;
 
     this.joy = lerp(this.joy, m.phase === 'score' ? 1 : m.phase === 'goalkick' ? 0.2 : Math.abs(b.x) > P.length * 0.3 && m.phase === 'play' ? 0.3 : 0.12, Math.min(1, dt * 0.8));
     if (this.hit && (this.hit.age += dt) > 2) this.hit = null;
@@ -320,6 +324,14 @@ export class MatchView {
     }
   }
 
+  // The Beach Drill: an arrow on the sand that grows with the strength, a cone over the friend, and a ring where the ball will come down.
+  beachMarks(dt) {
+    const m = this.m, B = m.beach, me = m.players[m.drill.who], f = this.players[m.drill.foe].mesh.group.position, aim = B.stage === 'aim' && !(m.drill.round === 1 && B.hold === 0 && B.t < 1.7), ux = Math.sin(B.yaw), uz = Math.cos(B.yaw); for (const q of this.marks) q.visible = false; if (m.phase === 'full') return;
+    this.arrow.visible = aim; this.arrow.position.set(me.x + ux * 1.1, 0.06, me.z + uz * 1.1); this.arrow.rotation.y = B.yaw; this.arrow.scale.set(1.5, 1, 2.8 + 3 * B.power); this.arrow.material.color.set('#ffd23c');
+    this.mark.visible = B.stage !== 'got'; this.mark.position.set(f.x, f.y + 2.75 + Math.sin(performance.now() / 240) * 0.1, f.z); this.mark.scale.setScalar(Math.max(0.55, this.cam.position.distanceTo(f) / 34)); this.mark.rotation.y += dt * 2; this.mark.material.color.set('#ffd23c');
+    this.drop.visible = B.stage === 'fly' && !!B.land; if (this.drop.visible) { this.drop.position.set(B.land.x, (B.land.x > this.beach.bank ? this.beach.sea : 0) + 0.06, B.land.z); this.drop.scale.setScalar(1.3); }
+  }
+
   // The direction of a goal kick for aim -1..1 (as the kicker sees it, + is to his right), and where that crosses the try line.
   aimAt(k, aim) {
     const X = (this.dir(k.team) * this.m.pitch.length) / 2, an = Math.atan2(-k.z, X - k.x) + aim * AIM_ANGLE, o = _aim; o.ux = Math.cos(an); o.uz = Math.sin(an);
@@ -329,7 +341,7 @@ export class MatchView {
   moveCamera(dt, bx, by, bz, jump) {
     const m = this.m, P = m.pitch, b = m.ball, k = m.phase === 'goalkick' ? m.goalKick : null, n = performance.now(), sx = Math.sin(n * 0.05), sy = Math.cos(n * 0.061);
     this.shake *= Math.exp(-dt * 7); if (!!k !== this.kicking) { this.kicking = !!k; jump = true; this.fly = 0; }
-    if (k) return this.kickCamera(k, dt, bx, by, bz, jump, sx, sy);
+    if (this.beach) return this.beach.camera(this, dt, bx, by, bz, jump); if (k) return this.kickCamera(k, dt, bx, by, bz, jump, sx, sy);
     this.lens(this.fov);
     // The picture leads the ball a little, and for a high kick leans towards whoever is under it. Both come and go gently: no lurch as it is kicked, bounces or is caught.
     const s = this.landing(by), G = (this.glide ??= { lead: 0, high: 0, x: 0, z: 0 }), g1 = jump ? 1 : ease(3.2, dt); if (jump) G.high = 0;

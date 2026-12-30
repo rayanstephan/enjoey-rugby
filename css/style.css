@@ -207,3 +207,6 @@ input.code, .sharelink { min-width: 0; font: 800 26px/1 ui-monospace, Menlo, Con
 @media (max-height: 480px) { .comet .flash { top: auto; bottom: 14px; } }
 @media (max-height: 480px) and (min-width: 560px) { .mids .mid.ridiculous { grid-column: 2 / -1; } }
 .space #touch, .space .who, .space .lookbtn { opacity: 0; }
+
+/* The Beach Drill: no name and energy bars, a larger strength bar */
+#hud.beach .who strong, #hud.beach .stam, #hud.beach .turbo, #hud.beach .lookbtn { display: none !important; } #hud.beach .power { height: 14px; border-radius: 8px; } #hud.beach .hint { top: 96px; bottom: auto; }

@@ -146,6 +146,7 @@ export function paintAtlas(canvas, info, kit, look) { // canvas.chest: the print
     // No piping down the sides: the cloth there is stretched wide, and a thin line turns into a patch.
     const ink = kit.number, edge = lum(ink) > 0.5 ? 'rgba(0,0,0,.6)' : 'rgba(255,255,255,.8)';
     const text = (t, tx, ty, size, stretch = 1) => { g.font = `900 ${size}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.save(); g.translate(tx, ty); g.scale(side === 'back' ? -stretch : stretch, 1); if (!plain) { g.lineJoin = 'round'; g.lineWidth = size * 0.14; g.strokeStyle = edge; g.strokeText(t, 0, 0); } g.fillStyle = ink; g.fillText(t, 0, 0); g.restore(); };
+    if (kit.swim) { g.restore(); continue; } // a swim top: no name, no number, no badges
     if (side === 'back') {
       let size = h * 0.068; g.font = `900 ${size}px ${FONT}`; const wide = g.measureText(info.shirt).width; if (wide * 1.15 > w * 0.56) size *= (w * 0.56) / (wide * 1.15);
       text(info.shirt, cx, y + h * 0.2, size, 1.15); text(String(info.n), cx, y + h * 0.4, h * 0.26, 1.1);
@@ -160,8 +161,13 @@ export function paintAtlas(canvas, info, kit, look) { // canvas.chest: the print
     const [x, y, w, h] = box(k); g.fillStyle = kit.shirt; g.fillRect(x, y, w, h); 
     g.fillStyle = kit.shirt; g.fillRect(x, y + h * 0.88, w, h * 0.12); // this strip is on the hip, not the cuff
   }
+  let shin = look.skin; if (kit.swim) { const [x, y, w, h] = box('limbs'), d = g.getImageData(x + w * 0.76, y + h * 0.2, w * 0.2, h * 0.6).data, c = [0, 0, 0]; for (let i = 0; i < d.length; i += 4) for (let j = 0; j < 3; j++) c[j] += d[i + j]; shin = `rgb(${c.map((v) => Math.round((v / (d.length / 4)) * 0.97)).join(',')})`; g.fillStyle = kit.shirt; g.fillRect(x + w * 0.44, y, w * 0.28, h); } // long sleeves
   if (look.keeper) { // long sleeves and gloves
     const [x, y, w, h] = box('limbs'); g.fillStyle = kit.shirt; g.fillRect(x + w * 0.44, y, w * 0.28, h); g.fillStyle = '#eef1ec'; g.fillRect(x, y, w * 0.44, h); g.fillStyle = '#31c065'; for (let i = 0; i < 5; i++) g.fillRect(x, y + (i * h) / 5, w * 0.44, h / 16); }
+  if (kit.swim) { // board shorts, and bare feet
+    { const [x, y, w, h] = box('shorts'); g.fillStyle = kit.shorts; g.fillRect(x, y, w, h); g.fillStyle = rgba(kit.swim, 0.95); for (let i = 0; i < 24; i++) { const u = x + (i * w) / 24; g.beginPath(); g.ellipse(u + w / 48, y + h * 0.9, w / 50, h * 0.05, 0, 0, 7); g.fill(); } g.fillRect(x, y + h * 0.95, w, h * 0.05); }
+    for (const k of ['sock', 'boot']) { const [x, y, w, h] = box(k); g.fillStyle = shin; g.fillRect(x, y, w, h); } return;
+  }
   { const [x, y, w, h] = box('shorts'); g.fillStyle = kit.shorts; g.fillRect(x, y, w, h);
     const line = kit.shirt === kit.shorts ? kit.number : kit.shirt; g.fillStyle = rgba(line, 0.9); g.fillRect(x, y + h * 0.965, w, h * 0.035); for (const c of [0.25, 0.75]) g.fillRect(x + w * (c - 0.012) , y, w * 0.024, h);
     g.font = `900 ${h * 0.17}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = kit.shorts === kit.number ? line : lum(kit.shorts) > 0.5 === lum(kit.number) > 0.5 ? (lum(kit.shorts) > 0.5 ? '#111111' : '#ffffff') : kit.number; g.fillText(String(info.n), x + w * 0.635, y + h * 0.72); }
