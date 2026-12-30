@@ -24,6 +24,6 @@ All of them were shortened, filtered or mixed by `tools/voice/sounds.py` and `to
 The commentary in `data/voice` is two AI voices: `british` is Kokoro's `bm_george` (Apache 2.0), and `northern` was invented from a description with [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) (Apache 2.0). Neither is a copy of a real commentator.
 
 
-## Commentator
+## Commentators
 
-The voice is speaker p374, an Australian man, of the CSTR VCTK Corpus (Yamagishi, Veaux, MacDonald; University of Edinburgh), CC BY 4.0, spoken through the Piper voice en_GB-vctk-medium. `tools/voice/record.py` makes the recordings. The music is "Seven Up Front" from ComPete.
+The caller is speaker p374 and the ex-player beside him speaker p326, two Australian men of the CSTR VCTK Corpus (Yamagishi, Veaux, MacDonald; University of Edinburgh), CC BY 4.0. Samples come from the Piper voice en_GB-vctk-medium; [Kyutai Pocket TTS](https://github.com/kyutai-labs/pocket-tts) (CC BY 4.0) speaks the script. Neither imitates a real commentator, and the words are our own. `tools/voice/record.py` makes the recordings. The music is "Seven Up Front" from ComPete.

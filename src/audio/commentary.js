@@ -17,7 +17,7 @@ export class Commentary {
   // A whole call with the player's name in it: 'run' or 'score'. Older recordings have only the name.
   call(p, what) { if (!p) return null; const id = p.star ? 'lines' : p.team, a = p.star ? this.teams.lines?.joey : this.teams[id]?.names?.[p.name], k = what === 'score' ? 6 : 4, n = p.star ? 'Joey' : p.name.split(' ').slice(-1)[0]; return a?.[k + 1] ? { id, at: a[k], d: a[k + 1], text: what === 'score' ? n + ' scores!' : n + ' takes it up.' } : null; }
   // The ex-player has something to say about this, once the caller has finished.
-  box(kind, chance = 1) { const L = this.teams.box?.lines?.[kind]; if (!L || Math.random() > chance || this.clock < this.mateAt) return; const n = (this.said[kind] = ((this.said[kind] ?? (Math.random() * L.length) | 0) + 1) % L.length), [at, d, text] = L[n]; this.mate = { clip: { id: 'box', at, d, text }, from: this.clock + 0.3, until: this.clock + 7 }; }
+  box(kind, chance = 1) { const L = this.teams.box?.lines?.[kind]; if (!L || Math.random() > chance || this.clock < this.mateAt) return; const n = (this.said[kind] = ((this.said[kind] ?? (Math.random() * L.length) | 0) + 1) % L.length), [at, d, text] = L[n]; this.mate = { clip: { id: 'box', at, d, text }, from: this.clock + 0.3, until: this.clock + 8 }; }
   line(kind) { const L = this.teams.lines?.lines?.[kind]; if (!L) return null; const n = (this.turn[kind] = ((this.turn[kind] ?? (Math.random() * L.length) | 0) + 1) % L.length), [at, d, text] = L[n]; return { id: 'lines', at, d, text }; } // takes come round in turn, so he does not repeat himself
   side(team, kind) { const a = this.teams[this.ids?.[team]]?.team?.[kind]; return a ? { id: this.ids[team], at: a[0], d: a[1], text: a[2] } : null; }
   say(rank, clips, kind = '', heat = 0) {
@@ -32,9 +32,9 @@ export class Commentary {
   onEvents(ev, info, dt, m) {
     this.clock += dt; const L = (k) => this.line(k), N = (i, loud) => this.name(info(i), loud), some = (c) => Math.random() < c;
     if (this.wait && this.clock >= this.free) { const w = this.wait; this.wait = null; if (this.clock < w.until) this.say(2, w.clips, w.kind, w.heat); }
-    if (this.mate && this.clock > this.mate.from && this.clock > this.free + 0.12 && !this.wait) { const b = this.mate; this.mate = null; if (this.clock < b.until) { this.mateAt = this.clock + 9; this.say(1, [b.clip]); } }
+    if (this.mate && this.clock > this.mate.from && this.clock > this.free + 0.2 && !this.wait) { const b = this.mate; this.mate = null; if (this.clock < b.until) { this.mateAt = this.clock + 9; this.say(1, [b.clip]); } }
     if (this.opening === 0 && this.clock > 0.5 && this.teams.lines && (this.files.lines || this.clock > 2.5 || !this.on)) { this.opening = 1; if (m.phase === 'set' && m.time < 2) this.say(3, [L('welcome'), this.lineupHas ? L('joey') : null], 'welcome'); if (this.lineupHas) this.box('joey'); }
-    if (m.phase !== this.phase) { if (m.phase === 'goalkick') this.say(2, [N(m.goalKick?.taker), L('goalkick')], ''); this.box('goalkick', 0.5); if (m.phase === 'half') { const w = m.score[0] - m.score[1]; this.say(2, [L('half'), w ? this.side(w > 0 ? 0 : 1, 'up') : null], 'half'); this.box('half'); } this.phase = m.phase; }
+    if (m.phase !== this.phase) { if (m.phase === 'goalkick') { this.say(2, [N(m.goalKick?.taker), L('goalkick')], ''); this.box('goalkick', 0.5); } if (m.phase === 'half') { const w = m.score[0] - m.score[1]; this.say(2, [L('half'), w ? this.side(w > 0 ? 0 : 1, 'up') : null], 'half'); this.box('half'); } this.phase = m.phase; }
     for (const e of ev) {
       const p = N(e.p), P = N(e.p, true), who = info(e.p);
       switch (e.type) {
@@ -49,7 +49,7 @@ export class Commentary {
         case 'full': { const w = e.score[0] - e.score[1]; this.say(3, [L('full'), w ? this.side(w > 0 ? 0 : 1, 'win') : null], 'full', 0.8); this.mateAt = 0; this.box('full'); break; }
         case 'intercept': this.say(3, [P, L('intercept')], 'intercept', 0.8); break;
         case 'linebreak': this.say(3, [P, L('break')], 'break', 0.8); this.box('break', 0.5); break;
-        case 'tackle': if (e.big) { this.say(3, [L('hit'), P], 'hit', 0.8); this.box('hit', 0.7); } else { const r = Math.random(); if (r < 0.3) this.say(1, [L('tackled')]); else if (r < 0.45) this.say(1, [N(e.on), L('tackled')]); else if (r < 0.6) this.say(1, [L('carry')]); if (r > 0.4) this.box(some(0.6) ? 'tackled' : 'carry', 0.14); } break;
+        case 'tackle': if (e.big) { this.say(3, [L('hit'), P], 'hit', 0.8); this.box('hit', 0.7); } else { const r = Math.random(); if (r < 0.3) this.say(1, [L('tackled')]); else if (r < 0.45) this.say(1, [N(e.on), L('tackled')]); else if (r < 0.6) this.say(1, [L('carry')]); if (r > 0.4) this.box(some(0.6) ? 'tackled' : 'carry', 0.2); } break;
         case 'miss': if (some(0.4)) this.say(1, [N(e.on, true), L('miss')], '', 0.4); break;
         case 'heldup': this.say(3, [L('heldup')], 'heldup', 0.6); break;
         case 'knockon': this.say(2, [L('knockon')], 'knockon', 0.3); this.box('knockon', 0.5); break;

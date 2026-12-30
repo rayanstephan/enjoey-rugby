@@ -5,7 +5,7 @@ script in that voice and mood. Nobody is imitated. Each call is said several tim
 with the most life in it is kept.
 pip install piper-tts pyworld scipy sherpa-onnx "setuptools<80"; VOICE_MODEL, WHISPER and POCKET are folders with the models from
 github.com/k2-fsa/sherpa-onnx/releases (vits-piper-en_GB-vctk-medium, sherpa-onnx-whisper-small.en, sherpa-onnx-pocket-tts-int8). ffmpeg makes the mp3.
-Usage: record.py [lines] [box] [team-id ...]   (nothing = everything). Words: script.json. How to say a name: names.json."""
+Usage: record.py [lines] [box] [team-id ...]   (nothing = everything), or record.py mend: only what is unclear or new in the lines and the box. Words: script.json. How to say a name: names.json."""
 import base64, difflib, json, os, re, subprocess, sys, unicodedata, warnings
 from pathlib import Path
 warnings.filterwarnings('ignore')
@@ -55,7 +55,7 @@ def heard(x):
     global _r
     W = os.environ['WHISPER'] + '/small.en-'; _r = _r or so.OfflineRecognizer.from_whisper(encoder=W + 'encoder.int8.onnx', decoder=W + 'decoder.int8.onnx', tokens=W + 'tokens.txt', num_threads=int(os.environ.get('THREADS', 2)))
     s = _r.create_stream(); s.accept_waveform(SR, np.concatenate([np.zeros(4000, np.float32), x, np.zeros(8000, np.float32)])); _r.decode_stream(s); return s.result.text.strip()
-plain = lambda s: re.sub(r'[^a-z ]', '', s.lower().replace("he's", 'he is').replace('40', 'forty ').replace('20', 'twenty ').replace('10', 'ten').replace('4th', 'fourth')).split()
+plain = lambda s: re.sub(r'[^a-z ]', '', s.lower().replace("he's", 'he is').replace('40', 'forty ').replace('20', 'twenty ').replace('10', 'ten').replace('4th', 'fourth').replace('2nd', 'second').replace(' 2', ' two').replace(' 3', ' three').replace(' 4', ' four')).split()
 def like(h, text): return difflib.SequenceMatcher(None, ''.join(plain(h)), ''.join(plain(text))).ratio()
 def best(text, mood, tries=9, want=4):
     good, top = [], (-1, None, '')
@@ -94,6 +94,20 @@ def name(s, n=[0]):  # quietly as the ball moves, loud, taking a run, scoring
     return calls[s]
 if __name__ == '__main__':
     want = sys.argv[1:]
+    if want == ['mend']:
+        for f, part in (('lines', 'caller'), ('box', 'expert')):
+            if not (OUT / f'{f}.json').exists(): continue
+            d = json.loads((OUT / f'{f}.json').read_text()); a = np.frombuffer(subprocess.run(['ffmpeg', '-v', 'error', '-i', '-', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-'], input=base64.b64decode(d['mp3']), check=True, capture_output=True).stdout, np.float32); cut = lambda at, n: a[int(at * SR):int((at + n) * SR)].copy(); have = {t: cut(at, n) for L in d['lines'].values() for at, n, t in L}; r = Reel(); L = {}
+            for k, v in SCRIPT[part].items():
+                st, ts = v if part == 'caller' else ('box', v); L[k] = []
+                for t in ts:
+                    x = have.get(t); s = like(heard(x), t) if x is not None else 0
+                    if s < .9: y = best(t, st, 16, 2); print(f'{s:.2f} "{t}"', flush=True); x = y if x is None or like(heard(y), t) > s else x
+                    L[k].append([*r.add(x), t])
+            out = {'lines': L}; j = d.get('joey')
+            if j: out['joey'] = [y for i in range(0, len(j), 2) for y in r.add(cut(j[i], j[i + 1]))]
+            r.save(f, out)
+        sys.exit()
     if not want or 'lines' in want:
         r = Reel(); L = {k: [[*r.add(best(t, st)), t] for t in ts] for k, (st, ts) in SCRIPT['caller'].items()}; j = [y for x in name('Joey') for y in r.add(x)]; r.save('lines', {'lines': L, 'joey': j})
     if not want or 'box' in want:

@@ -34,7 +34,7 @@
    "goal",
    [
     "There's the hooter! It is all over!",
-    "That's full time! What a game of footy!"
+    "And that is full time! What a game!"
    ]
   ],
   "joey": [
@@ -74,7 +74,7 @@
   "conversion": [
    "up",
    [
-    "It's a beauty! Straight over the black dot!",
+    "Oh, that's a beauty! Straight over the black dot!",
     "The flags go up! Two more!",
     "He's nailed it! That never looked like missing!"
    ]
@@ -104,13 +104,13 @@
    "goal",
    [
     "Field goal! He's got it! He has got it!",
-    "It's wobbling, it's over! Field goal!"
+    "It's over! It is over! Field goal!"
    ]
   ],
   "nofield": [
    "mid",
    [
-    "Field goal, no! He's skewed it!",
+    "Oh, he's missed it! No field goal!",
     "He's shanked it! No good!"
    ]
   ],
@@ -159,7 +159,7 @@
     "Oh, he's dropped it cold!",
     "He's coughed it up! Knock on!",
     "Lost it! He has lost the footy!",
-    "He's put it down! That's a costly one!"
+    "Oh, he's put it down! That's a costly one!"
    ]
   ],
   "forward": [
@@ -172,7 +172,7 @@
   "heldup": [
    "up",
    [
-    "They've held him up! He couldn't get it down!",
+    "Oh, he's held up! He could not get it down!",
     "Is it down? No! He's held up over the line!"
    ]
   ],
@@ -294,7 +294,7 @@
   "grubber": [
    "up",
    [
-    "Little grubber! In behind them!",
+    "He puts a little grubber in behind them!",
     "Dabs it in behind! Who's there?"
    ]
   ],
@@ -322,7 +322,7 @@
    "up",
    [
     "It's on the ground! Who's got it?",
-    "Loose ball! Get on it!"
+    "It's a loose ball! Get on it!"
    ]
   ],
   "carry": [
@@ -343,7 +343,7 @@
    [
     "Brings him down. Good tackle.",
     "Two men in it, and down he goes.",
-    "They wrap him up.",
+    "And they wrap him up.",
     "No way through there! They shut the gate.",
     "Gets him around the legs. Text book.",
     "That's a good, solid shot.",
@@ -360,8 +360,8 @@
   "tackle2": [
    "mid",
    [
-    "Tackle two.",
-    "Second tackle."
+    "That's two.",
+    "That is the second tackle."
    ]
   ],
   "tackle3": [
@@ -374,8 +374,8 @@
   "tackle4": [
    "mid",
    [
-    "Fourth tackle coming up.",
-    "Four gone. They need something here."
+    "That's four. One more after this.",
+    "That's four gone. They need something here."
    ]
   ],
   "tackle5": [
@@ -389,7 +389,7 @@
   "close": [
    "up",
    [
-    "They're camped on the line!",
+    "Oh, they are right on the line!",
     "They are knocking on the door!",
     "Five metres out! Something's got to give!"
    ]
