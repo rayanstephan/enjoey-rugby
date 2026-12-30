@@ -5,7 +5,7 @@ import * as T from '../../vendor/three.js';
 import { makePlayerMesh as makeSimple } from './body.js';
 import { Animator as SimpleAnimator } from './anim.js';
 import { makeSky, picture } from './stadium.js';
-import { makeBall, swell } from './ball.js';
+import { makeBall } from './ball.js';
 import { Film } from './film.js';
 
 const { sin, cos, max, min, exp, tan, PI } = Math, CALM = matchMedia('(prefers-reduced-motion: reduce)');
@@ -17,7 +17,7 @@ export class Showroom {
     const { map } = makeSky(renderer); this.scene.environment = map; this.scene.environmentIntensity = 0.34; this.env = map;
     const key = (this.key = new T.DirectionalLight('#fff0da', 4.6)); key.castShadow = true; key.shadow.mapSize.setScalar(2048); Object.assign(key.shadow.camera, { left: -1.5, right: 1.5, top: 1.9, bottom: -1.5 }); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.008; key.shadow.radius = 2.5; key.position.set(3.9, 4.1, 1.9);
     const rim = new T.DirectionalLight('#e6eeff', 1.9), rim2 = new T.DirectionalLight('#bcd2ff', 1.1); rim.position.set(-4, 1.9, -1.2); rim2.position.set(-0.3, 1.8, -4); this.scene.add(key, rim, rim2, new T.HemisphereLight('#c8dcff', '#3f5a30', 0.38));
-    this.path = { value: new T.Vector2() }; this.far = { value: 5 }; this.backdrop = null; this.ground();
+    this.path = { value: new T.Vector2() }; this.far = { value: 5 }; this.at0 = new T.Vector3(); this.backdrop = null; this.ground();
     this.ball = makeBall({ fine: true }); this.ball.visible = false; this.scene.add(this.ball);
     this.turn = 0; this.spin = 0; this.close = 0; this.closeNow = 0; this.shift = 0.22; this.play = true; this.slide = 0;
     this.film = new Film(renderer); this.pace = { n: 0, t: 0 }; // the same television picture as in a match, while the device keeps up
@@ -44,6 +44,9 @@ export class Showroom {
         diffuseColor = vec4(g, smoothstep(far + 6.5, far + 1.0, vFar));`).replace('#include <opaque_fragment>', `outgoingLight *= 0.52 * smoothstep(9.0, 0.4, length(vP)) + 0.42; // lit all over, a little more around him
         #include <opaque_fragment>`);
     };
+    // Where a boot stands no light gets under it: a soft dark patch, fainter as the boot lifts.
+    { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 2, 32, 32, 31); r.addColorStop(0, 'rgba(0,0,0,1)'); r.addColorStop(0.55, 'rgba(0,0,0,.72)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); const map = new T.CanvasTexture(c);
+      this.dark = ['L', 'R'].map(() => { const m = new T.Mesh(new T.PlaneGeometry(0.25, 0.46).rotateX(-PI / 2), new T.MeshBasicMaterial({ map, color: '#000000', transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); m.renderOrder = 1; m.visible = false; this.scene.add(m); return m; }); }
     const floor = new T.Mesh(new T.PlaneGeometry(130, 130).rotateX(-PI / 2), turf); floor.receiveShadow = true; this.scene.add(floor);
   }
   show(info, kit) {
@@ -61,9 +64,10 @@ export class Showroom {
     const wide = this.cam.aspect > 1, still = !this.play || CALM.matches, k = this.skills; dt = min(dt, 0.05);
     this.turn += (this.spin - this.turn) * min(1, dt * 7); this.closeNow += ((this.play ? 0 : this.close) - this.closeNow) * min(1, dt * 4);
     if (k) {
-      k.face = this.play ? 0 : this.turn + 0.25; k.update(dt, still); this.ball.visible = k.seen; this.ball.scale.setScalar(swell(this.mesh.scale)); this.ball.position.copy(k.ball); this.ball.quaternion.copy(k.turn); if (k.seen) this.star.touches(this.mesh, this.ball);
+      k.face = this.play ? 0 : this.turn + 0.25; k.update(dt, still); this.ball.visible = k.seen; this.ball.position.copy(k.ball); this.ball.quaternion.copy(k.turn); if (k.seen) this.star.touches(this.mesh, this.ball);
       this.path.value.x += k.go.x; this.path.value.y += k.go.z; this.slide += k.go.x;
     } else if (this.mesh) { this.anim.update(dt, { speed: 0, forward: 0, side: 0, lean: 0, idle: true, carrying: true, tuck: 1 }); this.mesh.group.rotation.y = this.turn + 0.25; }
+    if (this.mesh) { const z = this.mesh.scale, B = this.mesh.bones; B.hips.updateWorldMatrix(true, true); this.dark.forEach((m, i) => { const f = B[i ? 'footR' : 'footL'], p = f.localToWorld(this.at0.set(0, 0, 0.045)), up = max(0, p.y / z - (this.mesh.dims?.ankle ?? 0.08)); m.visible = true; m.position.set(p.x, 0.006, p.z); m.scale.setScalar(z * (1 + up * 2)); f.getWorldDirection(this.at0); m.rotation.y = Math.atan2(this.at0.x, this.at0.z); m.material.opacity = 0.95 * max(0, 1 - up / 0.16) ** 1.6; }); }
     const h = this.h ?? 1; let a = 0, d, y, rise;
     if (this.play) { const v = still || !k ? { around: 0.3, far: 5, look: 0.95 } : k.view; a = v.around; d = wide ? v.far * max(0.94, h) : max(3.1 * h / 0.5, 5.6) * (v.far / 5); y = wide ? v.look * h : v.look * h; rise = 0.75; }
     else { const c = this.closeNow; y = h * (0.95 + c * 0.7); const g = max(1, h) ** 0.9; d = g * (wide ? 4.9 : 8.8) * (1 - c * 0.72); rise = y + 0.18 * (1 - c); if (!wide) y -= g * (1 - c * 0.76) * 0.98; } // in Big Back Mode the camera stands back

@@ -47,7 +47,7 @@ export function startStep(m, p, x, z, dummy = false) {
 
 export function startGround(m, p, quick = false) {
   if (p.act?.type === 'ground' || p.act?.lock) return;
-  p.act = { type: 'ground', t: 0, dur: 0.75, hit: quick ? 0.06 : 0.2, lock: true, order: { type: 'ground' } };
+  p.act = { type: 'ground', t: 0, dur: 0.95, hit: quick ? 0.06 : 0.2, lock: true, order: { type: 'ground' } };
 }
 
 // kind: 'tackle' (standing), 'dive' (longer reach), 'hit' (big hit)
@@ -76,7 +76,7 @@ export function runAction(m, p) {
     const o = a.order;
     a.order = null;
     if (m.ball.owner === p.i || (o.kind === 'place' && m.phase === 'set')) {
-      if (o.type === 'ground') { p.vx *= 0.5; p.vz *= 0.5; groundBall(m, p); } else giveBall(m, p, o);
+      if (o.type === 'ground') { p.vx *= 0.5; p.vz *= 0.5; a.down = true; groundBall(m, p); } else giveBall(m, p, o);
     }
   }
   if (a.type === 'tackle' || a.type === 'dive' || a.type === 'hit') {
@@ -90,7 +90,7 @@ export function runAction(m, p) {
   } else if (['down', 'getup'].includes(a.type)) { p.vx *= 0.88; p.vz *= 0.88; }
   else if (a.type === 'ground') { p.vx *= 0.95; p.vz *= 0.95; }
   else if (a.type === 'step') { p.vx += (Math.sin(a.a) * a.v - p.vx) * 0.26; p.vz += (Math.cos(a.a) * a.v - p.vz) * 0.26; }
-  if (p.act === a && a.t >= a.dur) p.act = a.type === 'down' ? { type: 'getup', t: 0, dur: a.fall ? 0.7 : 0.3, lock: true } : null;
+  if (p.act === a && a.t >= a.dur) p.act = a.type === 'ground' && a.down ? { type: 'getup', t: 0, dur: 0.8, lock: true } : a.type === 'down' ? { type: 'getup', t: 0, dur: a.fall ? 0.7 : 0.3, lock: true } : null;
 }
 
 // The ball leaves the hands, or the boot.

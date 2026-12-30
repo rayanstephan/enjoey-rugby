@@ -1,7 +1,9 @@
 // Arms that hold a rugby ball: the ways to hold it, and the sums that put wrists, elbows and palms where they belong.
 // Places are metres on the chest of a 1.8 m body: x his left, y up, z ahead. Used by skills.js (the title page) and rugby.js (matches).
 import * as T from '../../vendor/three.js';
-import { FIST, FLAT, RELAXED, inside, seat } from './grip.js';
+import { DEEP, FIST, FLAT, RELAXED, inside, seat } from './grip.js';
+
+import { BALL_RAD } from '../render/ball.js';
 
 const { min, max, sin, cos, PI, acos } = Math, clamp = (v, a, b) => min(b, max(a, v)), V = (x, y, z) => new T.Vector3(x, y, z), X = V(1, 0, 0), ss = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
@@ -19,6 +21,13 @@ const IN = 0.66, BACK = 0.8, ASIDE = 0.36;
 
 export class Arms {
   constructor(mesh) { this.m = mesh; this.v = Array.from({ length: 16 }, () => V(0, 0, 0)); this.q = Array.from({ length: 8 }, () => new T.Quaternion()); this.mat = new T.Matrix4(); }
+  // A giant (Big Back Mode) carries the ball on the open palm of one hand: between two such hands it could not be seen.
+  get giant() { return this.m.scale > 1.42; }
+  // The hand that lies under a ball at c, a place on the chest. k: the ball's size.
+  under(S, c, k, h) {
+    const x = S === 'L' ? 1 : -1; h.f.set(-0.12 * x, 0.2, 0.97).normalize(); h.n.set(-0.22 * x, 0.95, -0.17); h.n.addScaledVector(h.f, -h.n.dot(h.f)).normalize();
+    h.p.copy(c).addScaledVector(h.f, -0.088).addScaledVector(h.n, -(DEEP + (BALL_RAD * k * 0.97) / this.m.size)); h.w = 1; return h;
+  }
   // The place on the chest, in the world.
   // On a man with a thicker body than usual (stout, body.js) places ahead of him and at his sides are that much further out; spot() is the way back.
   place(p, out) { out.copy(p); const t = this.m.stout; if (t?.front) { out.z += t.front * ss(0.02, 0.18, p.z); out.x += Math.sign(p.x) * t.side * ss(0.15, 0.24, Math.abs(p.x)); } return this.m.bones.chest.localToWorld(out); }

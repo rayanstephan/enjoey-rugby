@@ -9,7 +9,6 @@ import { Animator as Recorded } from './anim.js';
 import { Animator as Rugby } from '../render/anim.js';
 import { BONES } from '../render/body.js';
 import { Arms, HOLD, TUCK, hand, both } from './arms.js';
-import { swell } from '../render/ball.js';
 import { FIST, RELAXED } from './grip.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ss = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -24,6 +23,7 @@ const SHARE = { pass: [0, 1], tackle: [1, 1], hit: [1, 1], dive: [1, 1], tackled
 const CLIPS = { flex: { clip: 'roar' }, slide: { clip: 'knees', from: 1.05, origin: [1.72, 4.95], travel: 0.5 }, leap: { clip: 'fly', travel: 0.5 } };
 // Going to ground and getting up are recordings too. slow: seconds he fights to stay up first; rate: how much faster than recorded.
 const FALLS = { slip: { rate: 1.55, down: 'back' }, sitback: { rate: 1.5, down: 'back' }, flat: { rate: 1.35, down: 'face' } };
+const CUP = 8.5; // the curl of a hand with the ball lying in it
 const XA = new T.Vector3(1, 0, 0), YA = new T.Vector3(0, 1, 0);
 const share = (a) => !a || (a.type === 'celebrate' && CLIPS[a.style]) ? [0, 0] : a.clip ? [0, 0] : a.type === 'celebrate' && (a.style ?? 'plane') === 'plane' ? [0, a.t < 2.2 ? 0.85 : 1] : a.type === 'catch' ? (a.high ? [1, 1] : [0, 1]) : a.type === 'step' ? (a.kind === 'fend' || a.kind === 'dummy' ? [0, 1] : [1, 1]) : SHARE[a.type] ?? [0, 0];
 
@@ -65,7 +65,7 @@ export class Player extends Arms {
   get tuck() { return this.hand.tuck; } get arm() { return this.hand.arm; } set arm(v) { this.hand.arm = v; }
 
   update(dt, s) {
-    const m = this.m, B = m.bones, D = this.dummy, g = m.group, H = this.hand, a = s.act, type = a?.type; if (!a?.made) this.madeAt = undefined; const real = this.take(a, this.seed); if (!a || type === 'step' || type === 'pass') this.lies = null;
+    const m = this.m, B = m.bones, D = this.dummy, g = m.group, H = this.hand, a = s.act, type = a?.type; if (!a?.made) this.madeAt = undefined; if (type === 'ground' && a.t > 0.3) this.lies = 'face'; const real = this.take(a, this.seed); if (!a || type === 'step' || type === 'pass') this.lies = null;
     // Before the fall a tackler or a held runner is still on his own running legs, whatever his arms are doing.
     const [wl, wt] = real ? [0, 0] : (type === 'tackle' || type === 'tackled' || type === 'hit') && !a.second ? [type === 'hit' ? 0.5 : 0.15, type === 'tackled' ? 0.6 : 1] : share(a);
     D.group.position.copy(g.position); D.group.rotation.y = g.rotation.y; H.update(dt, s);
@@ -152,7 +152,8 @@ export class Player extends Arms {
     // Hands. While the ball is on its way to boot or grass they let go of it.
     const w = this.grip * (1 - ss(0.02, 0.35, free)); if (w < 0.01) return;
     const at = free > 0 ? this.spot(pos, this.t1) : c, tucked = k.S;
-    const hug = (this.hug ??= { c: pos, a: dir, k: 1.18 * swell(this.m.scale) }); hug.c = pos; hug.a = dir; const near = 1 - ss(0, 0.2, free);
+    const hug = (this.hug ??= { c: pos, a: dir, k: 1.18 }); hug.c = pos; hug.a = dir; const near = 1 - ss(0, 0.2, free);
+    if (this.giant) { const S = tucked; this.fingers(dt, S, this.reach(S, this.under(S, at, 1.18, this.hold[S]), this.hold[S], 0, w) * 0 + CUP, 0.75 * w, 20); this.held[S] = w; return; }
     for (const S of ['L', 'R']) {
       const x = S === 'L' ? 1 : -1, h = this.hold[S]; h.p.set(at.x + x * 0.135 * GRIP, at.y - 0.075, at.z - 0.045); h.f.set(-0.3 * x, 0.62, 0.72); h.n.set(-0.92 * x, 0.3, -0.25);
       let on = 0; if (S === tucked) { this.fingers(dt, S, this.reach(S, h, k.h, t, w, hug, near), w, 20); on = w; } else if (t < 0.98) { on = w * (1 - t); this.fingers(dt, S, this.reach(S, h, h, 0, on, hug, near), on, 20); }

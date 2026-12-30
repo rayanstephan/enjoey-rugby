@@ -7,7 +7,6 @@
 // Places are metres on the chest of a 1.8 m body: x his left, y up, z ahead.
 import * as T from '../../vendor/three.js';
 import { Arms, hand, both, FREE, HOLD, LOW, TUCK } from './arms.js';
-import { swell } from '../render/ball.js';
 import { FIST, FLAT as OPEN, RELAXED } from './grip.js';
 
 const { min, max, sin, cos, PI, acos, atan2, hypot, exp } = Math;
@@ -38,6 +37,7 @@ const KEYS = [
   ...caught(19.38, [0.12, 0.24, 0.47], [-0.25, 0.5, 0.85], { wait: 0.78, give: [0.02, -0.03, 0.36], soft: 0.19, last: 0.46 }), [20.3, HOLD], [LENGTH, HOLD],
 ];
 // The ball on its own: from one moment to the next, how often it turns over, and about what (its flight decides the height).
+const STUD = 0.011, CUP = 8.5; // how deep the studs go into the turf; the curl of a hand with the ball lying in it
 const KICK = 16.05;
 const AIR = [
   { from: 1.16, to: 1.7, turns: 1, about: X }, { from: 2.92, to: 3.7, turns: 2, about: X }, { from: 11.08, to: 11.55, away: V(-8.5, 1.9, -1.2), spin: 1 }, { from: 11.55, to: 12.32, turns: 3, about: 'long', in: V(5.6, 1.3, 1.6) }, { from: 13.36, to: 14.315, turns: 4, about: 'long' },
@@ -83,9 +83,8 @@ export class Skills extends Arms {
     // Shoulders turn into the pass, knees give under the toss.
     const [q0, q1] = this.q, tw = TWIST(t), bow = BOW(t), sink = SINK(t);
     q0.setFromEuler(E.set(bow * 0.5, tw * 0.4, 0)); B.spine.quaternion.premultiply(q0); B.chest.quaternion.premultiply(q0.setFromEuler(E.set(bow * 0.5, tw * 0.6, 0)));
-    if (sink > 0.001) this.crouch(sink);
     if (m.mood) { m.mood.w = SMILE(t) * (speed > 3 ? 0 : 0.12); m.mood.x = min(m.mood.x, speed > 3 ? 0.34 : -0.12); m.mood.z = min(m.mood.z, 0.2); } // lips together
-    g.updateMatrixWorld(true);
+    g.updateMatrixWorld(true); this.plant(dt, sink, speed);
     // The ball
     const now = at(t), [, ax, p1] = this.v, held = this.place(now.c, p1), axis = this.way(now.a, ax), want = q1.setFromUnitVectors(Y, axis), air = AIR.find((f) => t >= f.from && t < f.to);
     if (!air) { this.ball.copy(held); this.turn.copy(want); this.fly = null; this.seen = !(t > 18.0 && t < 18.62); this.left.copy(this.ball); this.leftTurn.copy(this.turn); }
@@ -105,11 +104,11 @@ export class Skills extends Arms {
     this.watch(dt, this.rest ? 0 : EYES(t), SELL(t)); g.updateMatrixWorld(true);
     // While a ball is on its way the open hands follow it: they lean to the line it comes in on, more the nearer it is.
     const f = this.fly, c = f && !f.away && !f.foot ? ss(f.to - 0.5, f.to - 0.12, t) * (1 - ss(f.to - 0.07, f.to, t)) : 0, o = (this.toward ??= V(0, 0, 0)); if (c > 0) { this.spot(this.ball, o).sub(now.c); const l = o.length(); o.multiplyScalar((c * min(0.13, l * 0.22)) / (l || 1)); }
-    const speedNow = SPEED(t); for (const S of ['L', 'R']) { const h = now[S]; if (c > 0) h.p.add(o);
+    const speedNow = SPEED(t), big = this.giant, fend = t > 7.6 && t < 9.2; for (const S of ['L', 'R']) { let h = now[S]; if (big) { const held = max(now.L.w, now.R.w); if (S === 'R' && held > 0.003) { h = this.under('R', now.c, 1, this.palm ??= hand([0, 0, 0], [0, 0, 1], [0, 1, 0])); h.w = held; h.air = now.R.air; } else if (S === 'L' && !fend) { h = this.idle ??= hand([0.3, -0.2, 0.1], [0, -1, 0.2], [-1, 0, 0], 0); } } if (c > 0) h.p.add(o);
       // On the ball the palm lies on the leather; on its way to a catch the hand is open and closes as it arrives. A free hand is half closed, a running one a loose fist.
-      const free = h.w < 0.003, gap = this.v[9].copy(this.ball).sub(this.place(h.p, this.v[10])).length(), arriving = f && !f.away, on = free || h.air ? 0 : arriving ? ss(f.to - 0.05, f.to + 0.0, t) : f ? 0 : 1; this.hug ??= { c: this.ball, a: this.v[11], k: swell(this.m?.scale ?? 1) }; this.hug.a.set(0, 1, 0).applyQuaternion(this.turn);
-      let curl = RELAXED, thumb = 0; if (!free) curl = this.reach(S, h, h, 0, h.w, on > 0 ? this.hug : null, on * ss(0.2, 0.9, h.w)); else { curl += (FIST - curl) * ss(2.5, 6, speedNow); this.keep = null; this.clear(S); this.limit(S); }
-      if (!free) { const open = on < 1 ? 1 - on : 0; curl += (5 - curl) * open; thumb = Math.max(on, open) * h.w; } if (S === 'L' && t > 7.95 && t < 8.85) { curl = OPEN; thumb = 0.5; } this.fingers(dt, S, curl, thumb, 18); }
+      const free = h.w < 0.003, gap = this.v[9].copy(this.ball).sub(this.place(h.p, this.v[10])).length(), arriving = f && !f.away, on = free || h.air ? 0 : arriving ? ss(f.to - 0.05, f.to + 0.0, t) : f ? 0 : 1; this.hug ??= { c: this.ball, a: this.v[11], k: 1 }; this.hug.a.set(0, 1, 0).applyQuaternion(this.turn);
+      let curl = RELAXED, thumb = 0; if (!free) curl = this.reach(S, h, h, 0, h.w, on > 0 && !big ? this.hug : null, on * ss(0.2, 0.9, h.w)); else { curl += (FIST - curl) * ss(2.5, 6, speedNow); this.keep = null; this.clear(S); this.limit(S); }
+      if (!free) { const open = on < 1 ? 1 - on : 0; curl += (5 - curl) * open; thumb = Math.max(on, open) * h.w; } if (S === 'L' && t > 7.95 && t < 8.85) { curl = OPEN; thumb = 0.5; } if (big && S === 'R' && !free) { curl = CUP; thumb = 0.75; } this.fingers(dt, S, curl, thumb, 18); }
     this.view.around = CAMERA[0](t); this.view.far = CAMERA[1](t); this.view.look = CAMERA[2](t);
   }
   // Where boot and ball will meet; in the last moments, where the boot really is.
@@ -117,10 +116,27 @@ export class Skills extends Arms {
     const g = this.m.group, s = this.m.size; out.copy(this.boot).multiplyScalar(s).applyQuaternion(g.quaternion).add(g.position);
     if (u > 0.8) { const f = this.m.bones.footR.localToWorld(this.v[4].set(0, 0.05, 0.17)); out.lerp(f, ss(0.8, 1, u)); } return out;
   }
-  // Both knees bend a little and the hips come straight down.
-  crouch(d) {
-    const B = this.m.bones, a = acos(clamp(1 - d / 0.43 * 0.5, -1, 1)); B.hips.position.y -= d;
-    for (const S of ['L', 'R']) { B['leg' + S].quaternion.multiply(this.q[2].setFromAxisAngle(X, -a)); B['shin' + S].quaternion.multiply(this.q[2].setFromAxisAngle(X, 2 * a)); B['foot' + S].quaternion.multiply(this.q[2].setFromAxisAngle(X, -a)); }
+  // Boots on the grass. The recordings, a knee bend or a bigger body can leave them hanging a little above it: the hips come down until the lower
+  // boot stands (its studs in the turf), and when he is not running both boots are put down, each leg bending as much as it must.
+  // Running, both feet may leave the ground, but no higher than a stride does. sink: how far the knees give under a toss or a catch.
+  plant(dt, sink, speed) {
+    const B = this.m.bones, z = this.m.size, S2 = ['L', 'R'], F = (this.boots ??= this.soles()), w = this.p0 ??= V(0, 0, 0), kick = this.kick && this.kick.t > 0.1 && this.kick.t < 1.0, run = ss(2.2, 4.5, speed), at = (this.stood ??= { L: V(0, 0, 0), R: V(0, 0, 0) }), q = (this.stoodQ ??= { L: new T.Quaternion(), R: new T.Quaternion() }), low = {};
+    for (const S of S2) { let y = 1e9; for (const p of F[S]) y = min(y, B['foot' + S].localToWorld(w.copy(p)).y); low[S] = y / z; B['foot' + S].getWorldPosition(at[S]); B['foot' + S].getWorldQuaternion(q[S]); }
+    const least = min(low.L, low.R), gap = least + STUD, up = gap > 0 ? gap - min(gap, 0.035 * run) : gap; this.settle = (this.settle ?? up) + (up - (this.settle ?? up)) * (up < (this.settle ?? up) ? 1 - Math.exp(-dt * 30) : 1 - Math.exp(-dt * 40));
+    const down = gap < 0 ? min(this.settle, gap) : this.settle; for (const S of S2) { at[S].y -= down * z; const above = low[S] - least, flat = (1 - run) * (kick ? 0 : 1) * (1 - ss(0.015, 0.05, above)); at[S].y -= above * flat * z; }
+    B.hips.position.y -= down + sink; this.m.group.updateMatrixWorld(true); for (const S of S2) this.leg(S, at[S], q[S]);
+  }
+  // Heel, ball and toe of each boot, the lowest corners there, seen from the foot bone.
+  soles() {
+    const mesh = this.m.mesh, P = mesh.geometry.attributes.position, I = mesh.geometry.attributes.skinIndex, W = mesh.geometry.attributes.skinWeight, bones = mesh.skeleton.bones, out = { L: [], R: [] }, p = V(0, 0, 0);
+    for (const S of ['L', 'R']) { const f = bones.indexOf(this.m.bones['foot' + S]), best = [null, null, null]; for (let i = 0; i < P.count; i++) { if (P.getY(i) > 0.06) continue; let w = 0; for (let j = 0; j < 4; j++) if (I.getComponent(i, j) === f) w += W.getComponent(i, j); if (w < 0.6) continue; p.fromBufferAttribute(P, i).applyMatrix4(mesh.skeleton.boneInverses[f]); const e = p.z > 0.135 ? 2 : p.z > 0.05 ? 1 : 0; if (!best[e] || (e === 2 ? p.z - p.y * 0.5 > best[e].z - best[e].y * 0.5 : p.y < best[e].y)) best[e] = p.clone(); } out[S] = best.filter(Boolean); if (!out[S].length) out[S] = [V(0, -this.m.dims.ankle, -0.05), V(0, -this.m.dims.ankle, 0.13)]; }
+    return out;
+  }
+  // Hip and knee turn until the ankle is at `to`; the boot keeps the way it points.
+  leg(S, to, foot) {
+    const B = this.m.bones, H = B['leg' + S], K = B['shin' + S], A = B['foot' + S], z = this.m.size, a = K.position.length() * z, b = A.position.length() * z, h = H.getWorldPosition(this.p1 ??= V(0, 0, 0)), n = A.getWorldPosition(this.p2 ??= V(0, 0, 0)), k = K.getWorldPosition(this.p3 ??= V(0, 0, 0)), q = this.q[2], u = this.q[3];
+    const fold = (l) => PI - acos(clamp((a * a + b * b - l * l) / (2 * a * b), -1, 1)), want = min((a + b) * 0.9985, to.distanceTo(h)), turn = fold(want) - fold(n.distanceTo(h)); if (Math.abs(turn) > 1e-4) { K.quaternion.multiply(q.setFromAxisAngle(X, turn)); K.updateMatrixWorld(true); A.getWorldPosition(n); }
+    q.setFromUnitVectors(n.sub(h).normalize(), k.copy(to).sub(h).normalize()); H.getWorldQuaternion(u); u.premultiply(q); H.parent.getWorldQuaternion(q).invert(); H.quaternion.copy(q.multiply(u)); H.updateMatrixWorld(true); K.getWorldQuaternion(q).invert(); A.quaternion.copy(q.multiply(foot)); A.updateMatrixWorld(true);
   }
   watch(dt, w, sell) {
     const B = this.m.bones, v = this.v[5].copy(this.ball); B.neck.worldToLocal(v); v.sub(this.v[6].set(0, 0.17, 0.08)); const yaw = clamp(atan2(v.x, max(0.12, v.z)), -0.9, 0.9) * w + sell, tip = clamp(-atan2(v.y, max(0.15, hypot(v.x, v.z))), -0.6, 0.6) * w, e = 1 - exp(-dt * 11);

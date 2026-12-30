@@ -8,6 +8,8 @@ import { setDefence } from './ai.js';
 import { startRuck, startScrum } from './ruck.js';
 import { bestKicker, startGoalKick } from './goalkick.js';
 
+const REACH = 1.3; // from a man's place to the ball under his hands when he dives for a try, for a man of 1.8 m
+
 export const clockMinute = (m) => {
   const share = Math.min(1, m.time / m.half);
   return m.period > 2 ? Math.min(90, 81 + Math.floor((m.time / m.half) * 40)) : Math.min(40 * m.period, Math.floor((m.period - 1 + share) * 40) + 1);
@@ -41,7 +43,7 @@ export function later(m, next, pause = TIMES.dead, long = false) {
 }
 export function dropTackle(m) {
   if (!m.tk) return;
-  for (const i of [m.tk.on, ...m.tk.by]) { const q = m.players[i]; if (q.act?.lock) q.act = { type: 'getup', t: 0, dur: 0.5, lock: true }; }
+  for (const i of [m.tk.on, ...m.tk.by]) { const q = m.players[i]; if (q.act?.lock && q.act.type !== 'ground') q.act = { type: 'getup', t: 0, dur: 0.5, lock: true }; }
   m.tk = null;
 }
 
@@ -202,7 +204,7 @@ function upstairs(m, p, bk) {
 // The verdict at 3 s, then (at 4 s) a try is awarded as normal, or the fault is ruled as the restart.
 export function runBunker(m) {
   const k = m.bunker;
-  k.t = m.phaseT;
+  k.t = m.phaseT; underHands(m);
   if (k.verdict === null && m.phaseT >= TIMES.bunker) {
     k.verdict = k.result;
     m.events.push({ type: 'bunker', team: k.team, p: k.p, check: k.check, verdict: k.verdict });
@@ -235,9 +237,14 @@ export function awardTry(m, p) {
     if (m.streak.n >= 2 && m.fire !== team) { m.fire = team; m.events.push({ type: 'fire', team }); }
   }
 }
+// The ball where the scorer's hands have it, for as long as he lies there.
+function underHands(m) {
+  const b = m.ball, p = m.players[b.last]; if (b.owner >= 0 || p?.act?.type !== 'ground') return false;
+  const far = REACH * (p.height / 180); b.x = p.x + Math.sin(p.face) * far; b.z = p.z + Math.cos(p.face) * far; b.y = BALL_R; b.vx = b.vy = b.vz = b.sx = b.sy = b.sz = 0; return true;
+}
 export function runScore(m) {
-  // The ball rolls away from the scorer's feet while he gets up to celebrate.
-  { const b = m.ball, t = m.phaseT, d = dirOf(m, m.tryAt.team); if (b.owner < 0 && t < 1.9) { const v = t > 0.5 ? 1.7 * (1.8 - Math.min(1.8, t)) : 0; b.vx = d * v; b.vz = (m.tryAt.z > 0 ? -0.7 : 0.7) * v; b.x += b.vx * DT; b.z += b.vz * DT; } }
+  // The ball stays under the scorer's hands until he gets up, and then rolls a little way off.
+  { const b = m.ball, t = m.phaseT, d = dirOf(m, m.tryAt.team); if (!underHands(m) && b.owner < 0) { const s = t - (m.tryAt.up ??= t), v = s < 1.4 ? 1.1 * (1 - s / 1.4) : 0; b.vx = d * v; b.vz = (m.tryAt.z > 0 ? -0.7 : 0.7) * v; b.x += b.vx * DT; b.z += b.vz * DT; } }
   if (m.phaseT < TIMES.score) return;
   if (m.over) return endPeriod(m);
   const P = m.pitch, { team, z } = m.tryAt, d = dirOf(m, team), back = P.ten * 1.3 + Math.abs(z) * 0.55;

@@ -3,7 +3,7 @@ import * as T from '../../vendor/three.js';
 import { makePlayerMesh } from './body.js';
 import { Animator } from './anim.js';
 import { makeStadium, makeSky } from './stadium.js';
-import { makeBall, makeTee, BALL_LEN, TEE_H, swell } from './ball.js';
+import { makeBall, makeTee, BALL_LEN, TEE_H } from './ball.js';
 import { makeFx, makeRain } from './fx.js';
 import { LampShadows } from './lamp-shadows.js';
 import { Film } from './film.js';
@@ -81,6 +81,8 @@ export class MatchView {
   }
   lens(f) { if (Math.abs(this.cam.fov - f) > 0.02 || this.lensW !== this.w) { this.cam.fov = f; this.lensW = this.w; } this.cam.updateProjectionMatrix(); this.fx.scale((this.h * this.r.getPixelRatio()) / (2 * Math.tan((f * Math.PI) / 360))); }
 
+  // Whose hands the ball is in. The man who puts it down for a try has it under his hands until he gets up, though the match has let go of it.
+  holder() { const b = this.m.ball; if (b.owner >= 0) return b.owner; const p = b.last >= 0 ? this.m.players[b.last] : null; return p?.act?.type === 'ground' ? b.last : -1; }
   // Remember where everything was before a simulation step, to glide between steps.
   beforeStep() {
     if (!this.replaying) this.record();
@@ -116,13 +118,14 @@ export class MatchView {
     this.cam.updateMatrixWorld(); this.frustum.setFromProjectionMatrix(_M.multiplyMatrices(this.cam.projectionMatrix, this.cam.matrixWorldInverse));
 
     const active = m.phase === 'play' || m.phase === 'ruck', withBall = b.owner >= 0 ? m.players[b.owner].team : -1, arcade = m.rules === 'arcade', flash = dt > 0;
+    const own = this.holder();
     for (let i = 0; i < m.players.length; i++) {
       const p = m.players[i], v = this.players[i], q = v.prev, g = v.mesh.group;
       const far = jump || Math.hypot(p.x - q.x, p.z - q.z) > 1.5, x = far ? p.x : lerp(q.x, p.x, a), z = far ? p.z : lerp(q.z, p.z, a), face = far ? p.face : q.face + wrap(p.face - q.face) * a;
       g.position.set(x, 0, z); g.rotation.y = face;
       this.sphere.center.set(x, 1, z); g.visible = !(p.bin > 0) && this.frustum.intersectsSphere(this.sphere);
       // Out of the picture a player moves every third time, so that a replay's camera can turn to him.
-      const holds = b.owner === i; let step = dt; if (g.visible || holds) v.owed = 0; else { v.owed = (v.owed ?? 0) + dt; if (!this.tape || !dt || (i + this.turnOf) % 3) continue; step = v.owed; v.owed = 0; }
+      const holds = own === i; let step = dt; if (g.visible || holds) v.owed = 0; else { v.owed = (v.owed ?? 0) + dt; if (!this.tape || !dt || (i + this.turnOf) % 3) continue; step = v.owed; v.owed = 0; }
       const sn = Math.sin(face), cs = Math.cos(face), speed = Math.hypot(p.vx, p.vz);
       _s.speed = speed; _s.forward = p.vx * sn + p.vz * cs; _s.side = p.vx * cs - p.vz * sn; _s.lean = p.lean ?? 0; _s.act = p.act; _s.carrying = holds; _s.stamina = p.stamina; _s.left = p.left;
       _s.guard = active && withBall >= 0 && withBall !== p.team ? 1 : 0; _s.lookAt = wrap(Math.atan2(bx - x, bz - z) - face); if (holds) _s.lookAt = 0; _s.idle = !active && !p.act && speed < 0.3;
@@ -161,15 +164,15 @@ export class MatchView {
   // Replay (SPEC 7.3). record() keeps one frame per simulation step in a preallocated slot. startReplay() plays back the
   // last `seconds` of them at `speed`; drawReplay() reads only those frames, not the live match.
   record() {
-    const m = this.m, rc = this.rc, F = this.frames[rc.i], M = m.players, b = m.ball, B = this.ball, v = F.v, live = m.phase === 'play' || m.phase === 'ruck', wb = b.owner >= 0 ? M[b.owner].team : -1;
+    const m = this.m, rc = this.rc, F = this.frames[rc.i], M = m.players, b = m.ball, B = this.ball, v = F.v, own = this.holder(), live = m.phase === 'play' || m.phase === 'ruck', wb = b.owner >= 0 ? M[b.owner].team : -1;
     for (let i = 0; i < M.length; i++) {
       const p = M[i], o = i * 12, sn = Math.sin(p.face), cs = Math.cos(p.face);
       v[o] = p.x; v[o + 1] = p.z; v[o + 2] = p.face; v[o + 3] = Math.hypot(p.vx, p.vz); v[o + 4] = p.vx * sn + p.vz * cs; v[o + 5] = p.vx * cs - p.vz * sn;
-      v[o + 6] = p.lean ?? 0; v[o + 7] = p.stamina; v[o + 8] = b.owner === i ? 1 : 0; v[o + 9] = p.bin > 0 ? 1 : 0; v[o + 10] = p.left ? 1 : 0; v[o + 11] = live && wb >= 0 && wb !== p.team ? 1 : 0;
+      v[o + 6] = p.lean ?? 0; v[o + 7] = p.stamina; v[o + 8] = own === i ? 1 : 0; v[o + 9] = p.bin > 0 ? 1 : 0; v[o + 10] = p.left ? 1 : 0; v[o + 11] = live && wb >= 0 && wb !== p.team ? 1 : 0;
       F.act[i] = p.act ? copyAct(p.act, F.buf[i]) : null;
     }
     const q = F.b; q[0] = B.position.x; q[1] = B.position.y; q[2] = B.position.z; q[3] = B.quaternion.x; q[4] = B.quaternion.y; q[5] = B.quaternion.z; q[6] = B.quaternion.w;
-    F.ph = m.phase; F.own = b.owner; rc.i = (rc.i + 1) % REC; rc.n = Math.min(rc.n + 1, REC);
+    F.ph = m.phase; F.own = own; rc.i = (rc.i + 1) % REC; rc.n = Math.min(rc.n + 1, REC);
   }
   startReplay(seconds = 3.2, speed = 0.45) {
     const rc = this.rc; if (rc.n < 60 || seconds <= 0) return false; // about a second is the least worth showing
@@ -203,7 +206,7 @@ export class MatchView {
       v.anim.update(dt * R.speed, _s); // the poses run at the replay's speed
     }
     this.contact(dt * R.speed, (i) => A.act[i]);
-    const own = f < 0.5 ? A.own : N.own, size = (this.kicking ? 1 : 1.18) * (own >= 0 ? swell(this.players[own].mesh.scale) : 1), B = this.ball;
+    const own = f < 0.5 ? A.own : N.own, size = this.kicking ? 1 : 1.18, B = this.ball;
     B.scale.setScalar(size);
     if (own >= 0) { const turn = this.players[own].anim.socket(_p, _d, B.lift() * size); B.aim(_d, turn, 1); B.position.copy(_p); } // in the hands, as live
     else { const q = f < 0.5 ? ba : bb; B.position.set(bx, by, bz); B.quaternion.set(q[3], q[4], q[5], q[6]); }
@@ -248,11 +251,11 @@ export class MatchView {
 
   // The ball: in somebody's hands, on a tee, spiralling from a pass, tumbling from a kick or rolling about.
   placeBall(dt, bx, by, bz, jump) {
-    const m = this.m, b = m.ball, B = this.ball, k = m.goalKick, speed = Math.hypot(b.vx, b.vy, b.vz), held = b.owner >= 0 ? swell(this.players[b.owner].mesh.scale) : 1, size = (this.kicking ? 1 : 1.18) * (this.grown = jump ? held : (this.grown ?? 1) + (held - (this.grown ?? 1)) * ease(12, dt)); // a little large from afar, so the eye can follow it
-    B.scale.setScalar(size); const lift = B.lift() * size, tee = b.owner < 0 && ((m.phase === 'goalkick' && k && (k.stage === 'aim' || k.stage === 'run')) || (m.phase === 'set' && m.restart?.type === 'kickoff' && speed < 0.05));
+    const m = this.m, b = m.ball, B = this.ball, k = m.goalKick, own = this.holder(), speed = Math.hypot(b.vx, b.vy, b.vz), size = this.kicking ? 1 : 1.18; // a little large from afar, so the eye can follow it
+    B.scale.setScalar(size); const lift = B.lift() * size, tee = own < 0 && ((m.phase === 'goalkick' && k && (k.stage === 'aim' || k.stage === 'run')) || (m.phase === 'set' && m.restart?.type === 'kickoff' && speed < 0.05));
     if (tee) { this.tee.visible = true; this.tee.position.set(bx, 0, bz); } else if (m.phase !== 'goalkick' && !(m.phase === 'play' && this.tee.visible && Math.abs(bx - this.tee.position.x) < 12)) this.tee.visible = false;
-    if (b.owner >= 0) {
-      const v = this.players[b.owner], turn = v.anim.socket(_p, _d, lift); B.aim(_d, turn, jump || turn ? 1 : ease(20, dt));
+    if (own >= 0) {
+      const v = this.players[own], turn = v.anim.socket(_p, _d, lift); B.aim(_d, turn, jump || turn ? 1 : ease(20, dt));
     } else if (tee) {
       const d = this.dir(k && m.phase === 'goalkick' ? k.team : m.restart?.team ?? 0); _p.set(bx, TEE_H + BALL_LEN * size, bz); B.aim(_d.set(-d * 0.16, 1, 0).normalize(), 0.8, jump ? 1 : ease(14, dt)); // leaning back to the kicker
     } else {
@@ -262,7 +265,7 @@ export class MatchView {
       if (kick && air && by > 1.5 && dt > 0) this.fx.trail(bx, by, bz);
       _p.set(bx, by + (lift - REST) * clamp(1 - (by - REST) / 0.5, 0, 1), bz); // sit on the grass however it is turned
     }
-    if (this.carrier !== b.owner) { this.slip.subVectors(B.position, _p); if (jump || this.carrier === -2 || this.slip.length() > 2.2) this.slip.set(0, 0, 0); this.carrier = b.owner; }
+    if (this.carrier !== own) { this.slip.subVectors(B.position, _p); if (jump || this.carrier === -2 || this.slip.length() > 2.2) this.slip.set(0, 0, 0); this.carrier = own; }
     this.slip.multiplyScalar(Math.exp(-dt * 15)); B.position.copy(_p).add(this.slip);
   }
 

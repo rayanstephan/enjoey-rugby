@@ -1,8 +1,6 @@
 // A rugby league ball: 29 cm long, 19 cm across, long axis on its own y. Original artwork, no maker's marks.
 import * as T from '../../vendor/three.js';
 
-// A giant's ball grows with him, or it would vanish in his hands (Big Back Mode).
-export const swell = (scale) => Math.max(1, 1 + (scale - 1.12) * 1.06);
 export const BALL_LEN = 0.145, BALL_RAD = 0.095; // half length, radius at the middle
 
 function skin() {
